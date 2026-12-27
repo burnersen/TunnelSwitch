@@ -1,6 +1,6 @@
 {
   "name": {
-    "message": "TunnelSwitch for Firefox"
+    "message": "TunnelSwitch"
   },
   "description": {
     "message": "One click sends Firefox through TunnelSwitch, the next one takes it back. Nothing else."
@@ -21,7 +21,7 @@
     "message": "Press Ctrl+Shift+A, the add-ons open."
   },
   "private2": {
-    "message": "Click \"TunnelSwitch for Firefox\"."
+    "message": "Click \"TunnelSwitch\"."
   },
   "private3": {
     "message": "At \"Run in Private Windows\" choose \"Allow\"."
