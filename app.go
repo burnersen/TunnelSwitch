@@ -395,12 +395,12 @@ func (a *app) giveLogin(ctx context.Context, s *server, req loginRequest) (scrip
 		if err != nil {
 			return "", err
 		}
-		if err := setupTunnelUser(ctx, *s, admin, private, public); err != nil {
+		if err := setupTunnelUser(ctx, *s, a.origin(), admin, private, public); err != nil {
 			return "", err
 		}
 		s.AdminUser = admin.User
 	case wayPaste:
-		filled, err := fillScript(setupScript, public, s.ID)
+		filled, err := fillSetup(public, s.ID, a.origin())
 		if err != nil {
 			return "", err
 		}

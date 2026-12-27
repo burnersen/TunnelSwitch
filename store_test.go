@@ -10,6 +10,7 @@ import (
 	"encoding/pem"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -159,12 +160,20 @@ func TestSealing(t *testing.T) {
 
 func TestScriptTakesNothingForeign(t *testing.T) {
 	for _, key := range []string{"ssh-ed25519 AAAA\nrm -rf /", "ssh-ed25519 $(id)", `x "`} {
-		if _, err := fillScript(setupScript, key, "00ff"); err == nil {
+		if _, err := fillSetup(key, "00ff", origin{place: "aa"}); err == nil {
 			t.Errorf("%q went into the script", key)
 		}
 	}
-	s, err := fillScript(setupScript, "ssh-ed25519 AAAA+/=", "00ff")
-	if err != nil || strings.Contains(s, "@KEY@") || !strings.Contains(s, "restrict,port-forwarding ssh-ed25519 AAAA+/= tunnelswitch-00ff") {
+	for _, bad := range []origin{{place: "a b"}, {}, {place: "aa", ids: []string{"x|y"}}} {
+		if _, err := fillSetup("ssh-ed25519 AAAA", "00ff", bad); err == nil {
+			t.Errorf("%v went into the script", bad)
+		}
+	}
+	if _, err := fillRemove(".*"); err == nil {
+		t.Error("a pattern went into the script")
+	}
+	s, err := fillSetup("ssh-ed25519 AAAA+/=", "00ff", origin{place: "aa", ids: []string{"00ff", "11"}})
+	if err != nil || regexp.MustCompile(`@[A-Z]+@`).MatchString(s) || !strings.Contains(s, "restrict,port-forwarding ssh-ed25519 AAAA+/= tunnelswitch-00ff from-aa") || !strings.Contains(s, "(none|tunnelswitch-11) from-aa") {
 		t.Fatal(err, s)
 	}
 }

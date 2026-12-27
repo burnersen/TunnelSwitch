@@ -75,6 +75,15 @@ Pro Server unter **Bearbeiten**: Name, SSH-Port, Port der Adresse für den Brows
 - Die Seite von TunnelSwitch geht nur in Browsern auf, die ihre Adresse einmal vom Programm bekommen haben. Andere Webseiten kommen nicht dran. Gib die kopierte Adresse nicht weiter: Wer an deinem PC sitzt, könnte damit schalten.
 - Keine Telemetrie, keine Update-Abfrage, kein Konto.
 
+## Passwörter und Schlüssel: was du aufheben musst
+
+Nur die Anmeldung deines Servers (root oder ein Benutzer mit sudo), am besten in einem Passwortmanager. Alles andere kann TunnelSwitch neu machen:
+
+- **Der Tunnel-Benutzer hat kein Passwort.** TunnelSwitch erzeugt einen Schlüssel, speichert ihn verschlüsselt und benutzt ihn von selbst. Du siehst ihn nie.
+- **EXE gelöscht oder ersetzt:** Es geht nichts verloren, die Dateien liegen in den Ordnern oben.
+- **Dateien weg, neuer PC oder Windows neu installiert:** Füge den Server wieder hinzu und melde dich einmal als root oder mit sudo an. Er bekommt einen neuen Schlüssel.
+- **Der alte Schlüssel auf dem Server** verschwindet von selbst, wenn du den Server auf demselben PC neu einrichtest. Nach einer neuen Windows-Installation oder von einem anderen PC aus bleibt er liegen. Benutzen kann ihn keiner, wenn die Dateien auf dem alten PC weg sind. *Entfernen* mit dem Haken für den Tunnel-Benutzer löscht den Schlüssel dieses PCs, und den Benutzer gleich mit, wenn kein anderer Schlüssel mehr da ist.
+
 ## Wenn etwas nicht klappt
 
 | Was du siehst | Was hilft |

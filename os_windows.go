@@ -33,6 +33,18 @@ func systemLanguage() string {
 	return langEN
 }
 
+// machineID is the number Windows gave itself when it was installed. It
+// never leaves the computer, only a hash with other things in it does.
+func machineID() string {
+	k, err := registry.OpenKey(registry.LOCAL_MACHINE, `SOFTWARE\Microsoft\Cryptography`, registry.QUERY_VALUE|registry.WOW64_64KEY)
+	if err != nil {
+		return ""
+	}
+	defer k.Close()
+	id, _, _ := k.GetStringValue("MachineGuid") // ignore: empty then, the name of the computer still tells
+	return id
+}
+
 // findBrowsers reads the list Windows offers for the standard browser.
 func findBrowsers() []browser {
 	var out []browser

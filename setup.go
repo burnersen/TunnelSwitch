@@ -10,9 +10,12 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"regexp"
 	"strings"
 	"time"
@@ -28,8 +31,10 @@ const (
 )
 
 // setupScript makes the user and puts in the key @KEY@. It can run again:
-// a key with the same mark @MARK@ is replaced, others stay. The folder
-// belongs to root, so the user cannot give itself more rights.
+// a key with the same mark @MARK@ is replaced. So is one from this place
+// (@PLACE@) that is not in its list any more (@KEEP@): left behind by a
+// TunnelSwitch whose files are gone. Keys of other computers stay. The
+// folder belongs to root, so the user cannot give itself more rights.
 const setupScript = `set -eu
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
 user=tunnelswitch
@@ -46,7 +51,11 @@ fi
 mkdir -p "$home/.ssh"
 file=$home/.ssh/authorized_keys
 touch "$file"
-{ grep -v " @MARK@\$" "$file" || true; echo "restrict,port-forwarding @KEY@ @MARK@"; } >"$file.new"
+{
+  grep -vE " (@MARK@|@MARK@ .*|@PLACE@)\$" "$file" || true
+  grep -E " (@KEEP@) @PLACE@\$" "$file" || true
+  echo "restrict,port-forwarding @KEY@ @MARK@ @PLACE@"
+} >"$file.new"
 chown -R root:root "$home"
 chmod 755 "$home" "$home/.ssh"
 chmod 644 "$file.new"
@@ -67,7 +76,7 @@ if ! id "$user" >/dev/null 2>&1; then echo "TS:ok"; exit 0; fi
 if [ "$(getent passwd "$user" | cut -d: -f6)" != "$home" ]; then echo "TS:foreign"; exit 1; fi
 file=$home/.ssh/authorized_keys
 if [ -f "$file" ]; then
-  { grep -v " @MARK@\$" "$file" || true; } >"$file.new"
+  { grep -vE " @MARK@( |\$)" "$file" || true; } >"$file.new"
   chmod 644 "$file.new"
   mv -f "$file.new" "$file"
 fi
@@ -85,11 +94,46 @@ func markOf(id string) string { return "tunnelswitch-" + id }
 // reScriptKey: only what a public key line may hold gets into the script.
 var reScriptKey = regexp.MustCompile(`^[a-z0-9@.-]+ [A-Za-z0-9+/=]+$`)
 
-func fillScript(script, publicKey, id string) (string, error) {
-	if (publicKey != "" && !reScriptKey.MatchString(publicKey)) || !regexp.MustCompile(`^[0-9a-f]+$`).MatchString(id) {
+var reScriptID = regexp.MustCompile(`^[0-9a-f]+$`)
+
+// origin says where a key comes from: the place (computer, account and
+// folder of the settings) and the servers in the list there.
+type origin struct {
+	place string
+	ids   []string
+}
+
+func (a *app) origin() origin {
+	host, _ := os.Hostname() // ignore: without a name the rest still tells
+	sum := sha256.Sum256([]byte(strings.Join([]string{machineID(), host, a.paths.ConfigFile}, "\x00")))
+	o := origin{place: hex.EncodeToString(sum[:6])}
+	for _, s := range a.store.get().Servers {
+		o.ids = append(o.ids, s.ID)
+	}
+	return o
+}
+
+func fillSetup(publicKey, id string, from origin) (string, error) {
+	keep := []string{"none"}
+	for _, other := range from.ids {
+		if !reScriptID.MatchString(other) {
+			return "", errors.New("an ID does not fit into the script")
+		}
+		if other != id {
+			keep = append(keep, markOf(other))
+		}
+	}
+	if !reScriptKey.MatchString(publicKey) || !reScriptID.MatchString(id) || !reScriptID.MatchString(from.place) {
 		return "", errors.New("the key does not fit into the script")
 	}
-	return strings.NewReplacer("@KEY@", publicKey, "@MARK@", markOf(id)).Replace(script), nil
+	return strings.NewReplacer("@KEY@", publicKey, "@MARK@", markOf(id), "@PLACE@", "from-"+from.place, "@KEEP@", strings.Join(keep, "|")).Replace(setupScript), nil
+}
+
+func fillRemove(id string) (string, error) {
+	if !reScriptID.MatchString(id) {
+		return "", errors.New("the ID does not fit into the script")
+	}
+	return strings.ReplaceAll(removeScript, "@MARK@", markOf(id)), nil
 }
 
 // pasteBlock is the setup for people who prefer to run it themselves.
@@ -168,8 +212,8 @@ func (b *limitedBuffer) Write(p []byte) (int, error) {
 var _ io.Writer = (*limitedBuffer)(nil)
 
 // setupTunnelUser makes the user and proves that its key works.
-func setupTunnelUser(ctx context.Context, s server, admin login, private []byte, public string) error {
-	script, err := fillScript(setupScript, public, s.ID)
+func setupTunnelUser(ctx context.Context, s server, from origin, admin login, private []byte, public string) error {
+	script, err := fillSetup(public, s.ID, from)
 	if err != nil {
 		return err
 	}
@@ -184,7 +228,7 @@ func setupTunnelUser(ctx context.Context, s server, admin login, private []byte,
 	}
 	if err := provesItself(ctx, s, private, out); err != nil {
 		// Leave nothing behind that is of no use.
-		if undo, undoErr := fillScript(removeScript, "", s.ID); undoErr == nil {
+		if undo, undoErr := fillRemove(s.ID); undoErr == nil {
 			_, _ = runAsRoot(ctx, client, admin, undo) // ignore: the first error is the one that counts
 		}
 		return err
@@ -230,7 +274,7 @@ func explainConf(err error, out string) error {
 
 // removeTunnelUser undoes setupTunnelUser.
 func removeTunnelUser(ctx context.Context, s server, admin login) error {
-	script, err := fillScript(removeScript, "", s.ID)
+	script, err := fillRemove(s.ID)
 	if err != nil {
 		return err
 	}

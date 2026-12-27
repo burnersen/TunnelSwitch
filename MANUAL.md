@@ -86,6 +86,15 @@ Exit codes: `0` everything fine, `1` something failed (the message says what to 
 - The page of TunnelSwitch only opens in browsers that got its address from the program once; other web pages cannot reach it. Do not pass the copied address on: whoever sits at your PC could switch with it.
 - No telemetry, no update check, no account.
 
+## Passwords and keys: what you have to keep
+
+Only the login of your server (root, or a user with sudo), best in a password manager. Everything else TunnelSwitch can make anew:
+
+- **The tunnel user has no password.** TunnelSwitch makes a key, saves it encrypted and uses it by itself. You never see it.
+- **The exe deleted or replaced:** nothing is lost, the files are in the folders above.
+- **The files are gone, a new PC, Windows installed anew:** add the server again and sign in once as root or with sudo. It gets a new key.
+- **The old key on the server** goes by itself when you set the server up again on the same PC. After Windows was installed anew or from another PC it stays there; nobody can use it once the files on the old PC are gone. *Remove* with the tick for the tunnel user takes the key of this PC away, and the user too when no other key is left.
+
 ## When something does not work
 
 | What you see | What helps |

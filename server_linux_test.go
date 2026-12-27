@@ -182,6 +182,50 @@ func TestRealServer(t *testing.T) {
 		}
 	})
 
+	// The files of TunnelSwitch are gone and the server is added again: the
+	// old key goes, those of other places and other entries stay.
+	t.Run("a second setup clears up", func(t *testing.T) {
+		port := realSSHD(t, rootLine)
+		file := "/var/lib/tunnelswitch/.ssh/authorized_keys"
+		a, other := testApp(t), testApp(t)
+		elsewhere, err := add(other, port, admin)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lost, err := add(a, port, admin)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// One of 0.1.0-beta.1, without a place, and one somebody put in by hand.
+		sh(t, "printf 'restrict,port-forwarding ssh-ed25519 AAAA tunnelswitch-0123456789ab\nssh-ed25519 BBBB me@home\n' >> "+file)
+		if err := a.removeServer(lost.ID); err != nil {
+			t.Fatal(err)
+		}
+		first, err := add(a, port, root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		twice, err := add(a, port, admin) // the same server a second time
+		if err != nil {
+			t.Fatal(err)
+		}
+		keys := sh(t, "cat "+file)
+		if strings.Contains(keys, markOf(lost.ID)) {
+			t.Error("the lost key is still there")
+		}
+		for _, want := range []string{markOf(elsewhere.ID), markOf(first.ID), markOf(twice.ID), "tunnelswitch-0123456789ab", "me@home"} {
+			if strings.Count(keys, want) != 1 {
+				t.Errorf("%s: %d times\n%s", want, strings.Count(keys, want), keys)
+			}
+		}
+		use(t, other, elsewhere)
+		use(t, a, first)
+		use(t, a, twice)
+		a.closeAll()
+		other.closeAll()
+		sh(t, "pkill -u tunnelswitch; sleep 0.5; userdel tunnelswitch && rm -rf /var/lib/tunnelswitch")
+	})
+
 	t.Run("no right to set up", func(t *testing.T) {
 		port := realSSHD(t, rootLine)
 		a := testApp(t)
