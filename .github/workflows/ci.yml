@@ -1,0 +1,132 @@
+# TunnelSwitch (https://github.com/burnersen/TunnelSwitch)
+# Copyright (C) 2026 burnersen
+# SPDX-License-Identifier: GPL-3.0-only
+#
+# Checks every pull request and every push to main. Nothing is published here.
+#
+# Linux runs the tests, also the setup of a server against the real OpenSSH
+# of the runner. The Windows part is vetted and built from Linux for x64 and
+# ARM64. A real Windows runner then runs all tests, sends real browsers
+# (Chrome, Edge, Firefox) through a tunnel and starts the tray.
+name: CI
+
+# A branch is checked through its pull request, not a second time through the
+# push (Actions minutes, 06 T1). Without a pull request: start it by hand.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# A newer push stops the older run of the same branch.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          # The go line in go.mod is the version releases are built with.
+          go-version-file: go.mod
+          cache: false
+
+      # gofmt -l only lists and ends with 0; turning the list into a verdict
+      # is the point of this step.
+      - name: gofmt
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then echo "::error::not gofmt clean:"; echo "$unformatted"; exit 1; fi
+
+      - name: go vet (Linux, Windows x64, Windows ARM64)
+        run: |
+          go vet ./...
+          GOOS=windows GOARCH=amd64 go vet ./...
+          GOOS=windows GOARCH=arm64 go vet ./...
+
+      - name: go test
+        run: go test -race -count=1 ./...
+
+      # Makes users and changes the SSH server of the runner, so it needs
+      # root and runs nowhere by itself.
+      - name: setup of a real SSH server
+        run: |
+          command -v sshd >/dev/null || sudo apt-get install -y openssh-server
+          go test -c -o "$RUNNER_TEMP/tunnelswitch.test" .
+          sudo env TUNNELSWITCH_TEST_SSHD=1 "$RUNNER_TEMP/tunnelswitch.test" -test.run TestRealServer -test.v -test.timeout 5m
+
+      # Built with the Go from go.mod (GOTOOLCHAIN=local): a govulncheck
+      # built with an older Go cannot read newer source code.
+      - name: govulncheck
+        run: |
+          GOTOOLCHAIN=local go install golang.org/x/vuln/cmd/govulncheck@v1.9.0
+          govulncheck ./...
+          GOOS=windows govulncheck ./...
+
+      - name: build for every release target
+        run: |
+          GOOS=windows GOARCH=amd64 go build -ldflags "-H windowsgui" -o /dev/null .
+          GOOS=windows GOARCH=arm64 go build -ldflags "-H windowsgui" -o /dev/null .
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: go test (real Windows)
+        run: go test -count=1 ./...
+      - name: real browsers through a tunnel
+        env:
+          TUNNELSWITCH_TEST_BROWSERS: '1'
+          TUNNELSWITCH_TEST_BROWSERS_WANT: chrome,msedge,firefox
+        run: go test -count=1 -run TestRealBrowsers -v .
+      - name: build
+        run: go build -trimpath -ldflags "-H windowsgui" -o TunnelSwitch.exe .
+      # A window program: PowerShell only waits for it with Start-Process
+      # -Wait. Output goes to files, so it arrives without a console.
+      - name: smoke test
+        shell: pwsh
+        run: |
+          $env:TUNNELSWITCH_HOME = Join-Path $env:RUNNER_TEMP "tunnelswitch-home"
+          function Start-App([string[]]$Arguments) {
+            $p = Start-Process -FilePath .\TunnelSwitch.exe -ArgumentList $Arguments -Wait -PassThru -NoNewWindow `
+              -RedirectStandardOutput out.txt -RedirectStandardError err.txt
+            Write-Host "TunnelSwitch $Arguments -> exit code $($p.ExitCode)"
+            Get-Content out.txt, err.txt | Write-Host
+            return $p.ExitCode
+          }
+          if ((Start-App @('-version')) -ne 0) { exit 1 }
+          if ((Get-Content out.txt) -ne 'TunnelSwitch dev') { Write-Host "::error::-version does not print 'TunnelSwitch dev'"; exit 1 }
+          if ((Start-App @('-nonsense')) -ne 2) { Write-Host "::error::a wrong call must give exit code 2"; exit 1 }
+          if ((Start-App @('-check')) -ne 0) { Write-Host "::error::-check with defaults must give 0"; exit 1 }
+          # The real tray: window, icon in every state, a secret sealed and
+          # opened again, the page's server, end after a few seconds.
+          if ((Start-App @('-smoketest')) -ne 0) { Write-Host "::error::smoke test failed"; exit 1 }
+          $log = Get-Content (Join-Path $env:TUNNELSWITCH_HOME 'logs\tunnelswitch.log') -Raw
+          Write-Host $log
+          foreach ($want in @('msg="tray icon added"', 'msg="smoke checks ok"', 'msg="smoke test finished"', 'msg=done')) {
+            if (-not $log.Contains($want)) { Write-Host "::error::the log lacks $want"; exit 1 }
+          }
+          # A damaged list must not keep it from starting; the file is kept.
+          Set-Content -Path (Join-Path $env:TUNNELSWITCH_HOME 'TunnelSwitch.json') -Value '{ broken'
+          if ((Start-App @('-smoketest')) -ne 0) { Write-Host "::error::smoke test with a damaged list failed"; exit 1 }
+          if (-not (Get-ChildItem $env:TUNNELSWITCH_HOME -Filter '*.broken-*')) { Write-Host "::error::the damaged list was not kept"; exit 1 }
+          exit 0
+      # A test build to try out, from the run's summary page. Not a release:
+      # unsigned and without a version number.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: TunnelSwitch-test-build-x64
+          path: TunnelSwitch.exe
+          retention-days: 14

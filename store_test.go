@@ -1,0 +1,170 @@
+// TunnelSwitch (https://github.com/burnersen/TunnelSwitch)
+// Copyright (C) 2026 burnersen
+// SPDX-License-Identifier: GPL-3.0-only
+
+package main
+
+import (
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/pem"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"golang.org/x/crypto/ssh"
+)
+
+func TestParseAddress(t *testing.T) {
+	for in, want := range map[string]struct {
+		user, host string
+		port       int
+	}{
+		"server.example.com":           {"", "server.example.com", 0},
+		"Server.Example.com:2222":      {"", "server.example.com", 2222},
+		" root@192.0.2.7 ":             {"root", "192.0.2.7", 0},
+		"ssh://root@192.0.2.7:2222/":   {"root", "192.0.2.7", 2222},
+		"ssh -p 2222 root@example.com": {"root", "example.com", 2222},
+		"ssh root@example.com -p 23":   {"root", "example.com", 23},
+		"2001:db8::1":                  {"", "2001:db8::1", 0},
+		"[2001:db8::1]:2222":           {"", "2001:db8::1", 2222},
+	} {
+		user, host, port, err := parseAddress(in)
+		if err != nil || user != want.user || host != want.host || port != want.port {
+			t.Errorf("%q: %q %q %d %v", in, user, host, port, err)
+		}
+	}
+	for _, in := range []string{"", "a b", "-oProxyCommand=calc", "x@-host", "host:0", "host:99999", "ro ot@host", "a&calc", "http://x/y", "ssh -p x host"} {
+		if user, host, port, err := parseAddress(in); err == nil {
+			t.Errorf("%q was taken: %q %q %d", in, user, host, port)
+		}
+	}
+}
+
+func goodServer(id string, port int) server {
+	return server{ID: id, Name: id, Host: "example.com", Port: 22, User: "root", Auth: authPassword, ProxyPort: port}
+}
+
+func TestCheckServer(t *testing.T) {
+	bad := map[string]func(*server){
+		"name":        func(s *server) { s.Name = "" },
+		"host":        func(s *server) { s.Host = "a b" },
+		"option host": func(s *server) { s.Host = "-x" },
+		"user":        func(s *server) { s.User = "a&b" },
+		"port":        func(s *server) { s.Port = 0 },
+		"proxy port":  func(s *server) { s.ProxyPort = 70000 },
+		"target":      func(s *server) { s.Forwards = []forward{{"x", kindRDP, 1, "nowhere"}} },
+		"kind":        func(s *server) { s.Forwards = []forward{{"x", "exe", 1, "a:1"}} },
+		"own port":    func(s *server) { s.Forwards = []forward{{"x", kindRDP, s.ProxyPort, "a:1"}} },
+	}
+	for name, change := range bad {
+		s := goodServer("a", 1080)
+		change(&s)
+		if checkServer(s, []server{s}) == nil {
+			t.Errorf("%s was taken", name)
+		}
+	}
+	a, b := goodServer("a", 1080), goodServer("b", 1080)
+	if err := checkServer(a, []server{a}); err != nil {
+		t.Error(err)
+	}
+	if checkServer(b, []server{a, b}) == nil {
+		t.Error("the same port twice")
+	}
+	if p := freePort([]server{a, goodServer("b", 1081)}, 1080); p != 1082 {
+		t.Error(p)
+	}
+}
+
+func TestStoreKeepsWhatWasThere(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s.json")
+	st, _, err := openStore(path, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.put(goodServer("a", 1080)); err != nil {
+		t.Fatal(err)
+	}
+	if st.put(goodServer("b", 1080)) == nil || len(st.get().Servers) != 1 {
+		t.Fatal("an entry that is refused must not stay")
+	}
+	again, _, err := openStore(path, time.Now())
+	if err != nil || len(again.get().Servers) != 1 || again.get().Servers[0].Name != "a" || !again.get().CheckIP {
+		t.Fatalf("%+v %v", again.get(), err)
+	}
+
+	if err := os.WriteFile(path, []byte(`{"servers": [`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	st, warning, err := openStore(path, time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC))
+	if err != nil || warning == nil || len(st.get().Servers) != 0 {
+		t.Fatal(warning, err)
+	}
+	if raw, err := os.ReadFile(path + ".broken-20260102-030405"); err != nil || string(raw) != `{"servers": [` {
+		t.Fatalf("the damaged file is gone: %q %v", raw, err)
+	}
+	if err := os.WriteFile(path, []byte(`{"version": 99}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := openStore(path, time.Now()); err == nil {
+		t.Fatal("a newer file would lose what this version does not know")
+	}
+}
+
+func TestKeyFiles(t *testing.T) {
+	_, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	locked, err := ssh.MarshalPrivateKeyWithPassphrase(priv, "", []byte("open"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := string(pem.EncodeToMemory(locked))
+	for _, c := range []struct{ data, phrase, want string }{
+		{file, "", "has a passphrase"},
+		{file, "wrong", "does not open"},
+		{"PuTTY-User-Key-File-3: ssh-ed25519", "", "PuTTY"},
+		{"ssh-ed25519 AAAA me", "", "public half"},
+		{"hello", "", "not a private SSH key"},
+	} {
+		if _, _, err := readKeyFile(c.data, c.phrase); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%.20q: %v, want %q", c.data, err, c.want)
+		}
+	}
+	plain, signer, err := readKeyFile(strings.ReplaceAll(file, "\n", "\r\n"), "open")
+	if err != nil {
+		t.Fatal(err)
+	}
+	same, err := ssh.ParsePrivateKey(plain) // without the passphrase now
+	if err != nil || string(same.PublicKey().Marshal()) != string(signer.PublicKey().Marshal()) {
+		t.Fatal(err)
+	}
+}
+
+func TestSealing(t *testing.T) {
+	sealed, err := seal([]byte("secret"))
+	if err != nil || strings.Contains(sealed, "secret") {
+		t.Fatal(sealed, err)
+	}
+	if plain, err := unseal(sealed); err != nil || string(plain) != "secret" {
+		t.Fatalf("%q %v", plain, err)
+	}
+	if _, err := unseal("AAAA"); err == nil {
+		t.Error("nonsense was opened")
+	}
+}
+
+func TestScriptTakesNothingForeign(t *testing.T) {
+	for _, key := range []string{"ssh-ed25519 AAAA\nrm -rf /", "ssh-ed25519 $(id)", `x "`} {
+		if _, err := fillScript(setupScript, key, "00ff"); err == nil {
+			t.Errorf("%q went into the script", key)
+		}
+	}
+	s, err := fillScript(setupScript, "ssh-ed25519 AAAA+/=", "00ff")
+	if err != nil || strings.Contains(s, "@KEY@") || !strings.Contains(s, "restrict,port-forwarding ssh-ed25519 AAAA+/= tunnelswitch-00ff") {
+		t.Fatal(err, s)
+	}
+}
