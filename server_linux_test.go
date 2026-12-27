@@ -83,7 +83,8 @@ func TestRealServer(t *testing.T) {
 	}
 	clean()
 	t.Cleanup(clean)
-	sh(t, "useradd -m -s /bin/bash tsadmin && useradd -m -s /bin/bash tsplain && printf \"tsadmin:ad min'x\\ntsplain:plain1\\n\" | chpasswd")
+	// -k: GitHub's runners hold gigabytes in /etc/skel, which a new home gets.
+	sh(t, "useradd -m -k "+t.TempDir()+" -s /bin/bash tsadmin && useradd -m -k "+t.TempDir()+" -s /bin/bash tsplain && printf \"tsadmin:ad min'x\\ntsplain:plain1\\n\" | chpasswd")
 	sh(t, "echo 'tsadmin ALL=(ALL) ALL' > /etc/sudoers.d/tsadmin && chmod 440 /etc/sudoers.d/tsadmin")
 	rootKeys := filepath.Join(t.TempDir(), "root_keys")
 	rootKey, rootPub, err := newKeyPair("root")

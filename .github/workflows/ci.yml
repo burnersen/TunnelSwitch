@@ -29,6 +29,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -59,7 +60,7 @@ jobs:
         run: |
           command -v sshd >/dev/null || sudo apt-get install -y openssh-server
           go test -c -o "$RUNNER_TEMP/tunnelswitch.test" .
-          sudo env TUNNELSWITCH_TEST_SSHD=1 "$RUNNER_TEMP/tunnelswitch.test" -test.run TestRealServer -test.v
+          sudo env TUNNELSWITCH_TEST_SSHD=1 "$RUNNER_TEMP/tunnelswitch.test" -test.run TestRealServer -test.v -test.timeout 5m
 
       # Built with the Go from go.mod (GOTOOLCHAIN=local): a govulncheck
       # built with an older Go cannot read newer source code.
