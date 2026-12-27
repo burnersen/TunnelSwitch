@@ -24,7 +24,7 @@ A small Windows program that opens an SSH tunnel to any server of yours and give
 
 ## ⚡ 30 seconds, no manual
 
-1. Download `TunnelSwitch.exe` and start it. Its page opens in your browser, its icon sits at the bottom right of the taskbar.
+1. Download `TunnelSwitch.exe` and start it. It asks in which browser its page should open, its icon sits at the bottom right of the taskbar.
 2. **Add server**: type in its address, compare the fingerprint, sign in once.
 3. **Open browser through the tunnel**. Web pages now see the address of your server.
 

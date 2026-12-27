@@ -168,3 +168,27 @@ func TestScriptTakesNothingForeign(t *testing.T) {
 		t.Fatal(err, s)
 	}
 }
+
+// A file of 0.1.0-beta.1 has no openPage and goes on opening the page.
+func TestPageAtStart(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s.json")
+	if err := os.WriteFile(path, []byte(`{"version":1,"servers":[{"id":"0123456789ab"}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	st, warning, err := openStore(path, time.Now())
+	if err != nil || warning != nil {
+		t.Fatal(err, warning)
+	}
+	s := st.get()
+	if !s.pageAtStart() {
+		t.Error("an older file closes the page")
+	}
+	s.OpenPage = false
+	if s.pageAtStart() {
+		t.Error("opened although it is off")
+	}
+	s.Servers = nil
+	if !s.pageAtStart() {
+		t.Error("without a server there has to be a page")
+	}
+}

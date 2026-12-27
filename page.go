@@ -7,6 +7,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -17,6 +18,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"slices"
 	"sync/atomic"
 	"time"
 )
@@ -53,10 +55,11 @@ func startPage(a *app, quit func()) (*pageServer, error) {
 	if err != nil {
 		return nil, userError(err, "TunnelSwitch cannot open its page", "Something blocks connections inside this computer, maybe security software.")
 	}
-	guard, err := newWebGuard(appID, ln.Addr().(*net.TCPAddr).Port)
-	if err != nil {
-		ln.Close()
-		return nil, err
+	guard := newWebGuard(appID, ln.Addr().(*net.TCPAddr).Port, a.pageKey())
+	guard.stranger = func(w http.ResponseWriter, _ *http.Request) {
+		tr := a.tr()
+		writePage(w, http.StatusForbidden, tr.T("This browser does not know TunnelSwitch yet"),
+			tr.T("Right click the icon of TunnelSwitch at the bottom right of the taskbar, choose “Copy the address of the page with the switches” and paste it here once. After that a bookmark is enough."))
 	}
 	p := &pageServer{app: a, guard: guard, quit: quit, autostart: autostarter{autostartEnabled, setAutostart}}
 	p.server = &http.Server{Handler: guard.wrap(p.routes()), ReadHeaderTimeout: 10 * time.Second, ErrorLog: quietLog()}
@@ -72,19 +75,54 @@ func quietLog() *log.Logger { return slog.NewLogLogger(slog.DiscardHandler, slog
 
 func (p *pageServer) close() { p.server.Close() }
 
-// show opens the page in the standard browser.
-func (p *pageServer) show() {
-	if err := openURL(p.guard.url()); err != nil {
-		p.app.logger.Error("page not opened", "err", err)
-	}
+// address is the one for a bookmark, without the key.
+func (p *pageServer) address() string {
+	return fmt.Sprintf("http://%s/", guardListenAddr(p.guard.port))
 }
 
-// showIfClosed opens it only when no tab has it open.
-func (p *pageServer) showIfClosed() {
-	if time.Now().Unix()-p.seen.Load() > 5 {
-		p.show()
+// pageKey is the key of the page. If it cannot be read or saved, this run
+// has one of its own and bookmarks work again after the address was copied.
+func (a *app) pageKey() string {
+	if plain, err := unseal(a.store.get().PageKey); err == nil && guardKeyOK(string(plain)) {
+		return string(plain)
 	}
+	key := newGuardKey()
+	sealed, err := seal([]byte(key))
+	if err == nil {
+		err = a.store.change(func(s *settings) error { s.PageKey = sealed; return nil })
+	}
+	if err != nil {
+		a.logger.Warn("key of the page not saved", "err", err)
+	}
+	return key
 }
+
+// show opens the page in the browser the user chose. False: the user opens
+// it, or the browser is gone. Never another one instead.
+func (p *pageServer) show() bool {
+	choice := p.app.store.get().PageBrowser
+	if choice == pageOwn {
+		return false
+	}
+	var err error
+	if choice == "" || choice == pageStandard {
+		err = openURL(p.guard.url())
+	} else {
+		list := findBrowsers()
+		i := slices.IndexFunc(list, func(b browser) bool { return b.ID == choice })
+		if i < 0 {
+			return false
+		}
+		err = startProgram(list[i].exe, p.guard.url())
+	}
+	if err != nil {
+		p.app.logger.Error("page not opened", "err", err)
+	}
+	return err == nil
+}
+
+// isOpen: a tab asked for the state just now.
+func (p *pageServer) isOpen() bool { return time.Now().Unix()-p.seen.Load() <= 5 }
 
 func (p *pageServer) routes() http.Handler {
 	mux := http.NewServeMux()
@@ -245,6 +283,8 @@ type settingsRequest struct {
 	Language  string `json:"language"`
 	CheckIP   bool   `json:"checkIP"`
 	Notify    bool   `json:"notify"`
+	OpenPage  bool   `json:"openPage"`
+	Browser   string `json:"browser"` // the one for this page
 	Autostart bool   `json:"autostart"`
 }
 
@@ -254,13 +294,16 @@ func (p *pageServer) saveSettings(q settingsRequest) error {
 	default:
 		return fmt.Errorf("unknown language %q", q.Language)
 	}
+	if !validPageBrowser(q.Browser) {
+		return fmt.Errorf("unknown browser %q", q.Browser)
+	}
 	if p.autostart.enabled() != q.Autostart {
 		if err := p.autostart.set(q.Autostart); err != nil {
 			return userError(err, "Start with Windows could not be changed", "Look in the settings of Windows under Apps > Startup.")
 		}
 	}
 	err := p.app.store.change(func(s *settings) error {
-		s.Language, s.CheckIP, s.Notify = q.Language, q.CheckIP, q.Notify
+		s.Language, s.CheckIP, s.Notify, s.OpenPage, s.PageBrowser = q.Language, q.CheckIP, q.Notify, q.OpenPage, q.Browser
 		return nil
 	})
 	p.app.onChange()
@@ -320,7 +363,7 @@ func (p *pageServer) state() pageState {
 	set := p.app.store.get()
 	out := pageState{
 		Version: version, Language: translatorFor(set.Language).lang, LogFile: p.app.paths.LogFile,
-		Settings:    settingsRequest{set.Language, set.CheckIP, set.Notify, p.autostart.enabled()},
+		Settings:    settingsRequest{set.Language, set.CheckIP, set.Notify, set.OpenPage, cmp.Or(set.PageBrowser, pageStandard), p.autostart.enabled()},
 		Browsers:    []pageBrowser{},
 		Servers:     []pageItem{},
 		NextForward: freePort(set.Servers, firstForwardPort),

@@ -179,7 +179,8 @@ function card(s) {
   if (s.forwards.length) {
     body.append(el("div", {}, s.forwards.map((f, i) => el("div.service", {},
       el("div.service-name", {}, el("b", {}, f.name), el("div.hint", {}, `127.0.0.1:${f.port} → ${f.target}`)),
-      s.state === "on" && f.kind !== "other" && el("button.primary.small", { onclick: (e) => act(e.currentTarget, "forward", { id: s.id, index: i }) }, t("Open")),
+      s.state === "on" && f.kind === "web" && el("a.primary.small", { href: `http://127.0.0.1:${f.port}/`, target: "_blank", rel: "noreferrer" }, t("Open")),
+      s.state === "on" && f.kind === "rdp" && el("button.primary.small", { onclick: (e) => act(e.currentTarget, "forward", { id: s.id, index: i }) }, t("Open")),
       el("button.ghost.small", { onclick: () => copy("127.0.0.1:" + f.port) }, t("Copy"))))));
   }
 
@@ -468,14 +469,25 @@ function settings() {
     const auto = el("input", { type: "checkbox", checked: now.autostart });
     const ip = el("input", { type: "checkbox", checked: now.checkIP });
     const notify = el("input", { type: "checkbox", checked: now.notify });
+    const page = el("input", { type: "checkbox", checked: now.openPage });
+    const choices = [["standard", t("Standard browser of Windows")], ...state.browsers.map((b) => [b.id, b.name]), ["own", t("None, I open it myself with a bookmark")]];
+    if (!choices.some(([v]) => v === now.browser)) choices.unshift([now.browser, now.browser]);
+    const browser = el("select", {}, choices.map(([v, label]) => el("option", { value: v, selected: v === now.browser }, label)));
+    const own = () => { page.disabled = browser.value === "own"; };
+    browser.addEventListener("change", own);
+    own();
     form(content, box, close, [
       field(t("Language"), lang),
+      field(t("Browser for this page"), browser),
+      el("p.hint", {}, t("Bookmark for this browser:"), " ", el("code.selectable", {}, location.origin + "/"), " ",
+        t("To use another one, right click the icon in the taskbar, copy the address of this page and paste it there once.")),
+      check(page, t("Open this page when TunnelSwitch starts")),
       check(auto, t("Start with Windows")),
       check(notify, t("Show a message when a tunnel connects or is lost")),
       check(ip, t("Show which address web pages see (asks checkip.amazonaws.com or api.ipify.org through the tunnel)")),
       el("p.hint.selectable", {}, `TunnelSwitch ${state.version} · ${t("Log")}: ${state.logFile}`),
     ], t("Save"), async () => {
-      await call("settings", { language: lang.value, autostart: auto.checked, checkIP: ip.checked, notify: notify.checked });
+      await call("settings", { language: lang.value, autostart: auto.checked, checkIP: ip.checked, notify: notify.checked, openPage: page.checked, browser: browser.value });
       close();
       await refresh();
     });

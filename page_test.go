@@ -139,13 +139,13 @@ func TestPageNeedsTheKey(t *testing.T) {
 func TestSettingsThroughThePage(t *testing.T) {
 	a := testApp(t)
 	_, c := openTestPage(t, a)
-	if code, body := c.post("settings", settingsRequest{Language: langDE, CheckIP: true}, nil); code != 200 || a.store.get().Language != langDE {
+	if code, body := c.post("settings", settingsRequest{Language: langDE, CheckIP: true, Browser: pageOwn}, nil); code != 200 || a.store.get().Language != langDE || a.store.get().OpenPage {
 		t.Fatal(body)
 	}
 	if code, body := c.post("connect", map[string]any{"id": "nope"}, nil); code != 422 || !strings.Contains(body, "nicht mehr in der Liste") {
 		t.Fatal(code, body)
 	}
-	if code, _ := c.post("settings", settingsRequest{Language: "xx"}, nil); code != 422 {
+	if code, _ := c.post("settings", settingsRequest{Language: "xx", Browser: pageOwn}, nil); code != 422 {
 		t.Error("an unknown language was taken")
 	}
 }
@@ -266,5 +266,54 @@ func TestRealBrowsers(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The user keeps the page as a bookmark in a browser of their choice: that
+// has to work after TunnelSwitch was started again.
+func TestBookmarkOutlivesARestart(t *testing.T) {
+	a := testApp(t)
+	first, c := openTestPage(t, a)
+	link := first.guard.url()
+	first.close()
+
+	st, warning, err := openStore(a.paths.ConfigFile, time.Now())
+	if err != nil || warning != nil {
+		t.Fatal(err, warning)
+	}
+	again, _ := openTestPage(t, newApp(a.logger, a.paths, st))
+	if again.address() != first.address() || again.guard.url() != link {
+		t.Skip("another program took the port in between")
+	}
+	if code, body, err := read(c.http, again.address()); err != nil || code != 200 || !strings.Contains(body, "app.js") {
+		t.Errorf("the bookmark: %d %q %v", code, body, err)
+	}
+	// Another browser is told what to do and gets nothing else.
+	if code, body, err := read(http.DefaultClient, again.address()); err != nil || code != 403 || !strings.Contains(body, "does not know TunnelSwitch") || strings.Contains(body, again.guard.key) {
+		t.Errorf("a stranger: %d %q %v", code, body, err)
+	}
+	raw, err := os.ReadFile(a.paths.ConfigFile)
+	if err != nil || strings.Contains(string(raw), again.guard.key) {
+		t.Errorf("the key lies in the clear, or %v", err)
+	}
+}
+
+// No browser opens that the user does not want.
+func TestPageStaysClosed(t *testing.T) {
+	a := testApp(t)
+	p, c := openTestPage(t, a)
+	for _, choice := range []string{pageOwn, "waterfox"} {
+		if code, body := c.post("settings", settingsRequest{Language: langEN, Browser: choice}, nil); code != 200 {
+			t.Fatal(code, body)
+		}
+		if slices.ContainsFunc(findBrowsers(), func(b browser) bool { return b.ID == choice }) {
+			continue
+		}
+		if p.show() {
+			t.Errorf("%s: a browser was opened", choice)
+		}
+	}
+	if code, _ := c.post("settings", settingsRequest{Language: langEN, Browser: "calc"}, nil); code != 422 {
+		t.Errorf("an unknown browser: %d", code)
 	}
 }

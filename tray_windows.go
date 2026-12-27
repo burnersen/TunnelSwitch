@@ -44,7 +44,9 @@ const (
 	menuOpenLog   = 12
 	menuAutostart = 13
 	menuQuit      = 14
+	menuCopyPage  = 15
 	menuServer    = 100
+	menuCopy      = 1000 // the addresses of the servers, in the same order
 
 	// balloonMax: Windows shows at most 255 characters in a notification.
 	balloonMax = 250
@@ -106,13 +108,13 @@ func runTray(opts trayOptions) error {
 	t.addIcon()
 	t.app.onChange = func() { procPostMessageW.Call(t.hwnd, wmRefresh, 0, 0) }
 	t.app.onEvent = t.notify
-	t.app.onAsk = page.showIfClosed
+	t.app.onAsk = t.ask
 	if opts.warning != nil {
 		t.logger.Warn("list of servers", "err", opts.warning)
 		t.notify(appName, errorText(t.app.tr(), opts.warning), true)
 	}
 	if opts.openPage {
-		page.show()
+		go t.firstPage()
 	}
 	go t.app.startAll()
 
@@ -138,6 +140,9 @@ func runTray(opts trayOptions) error {
 	t.cleanup()
 	return nil
 }
+
+// smokeText holds what a wrong length or encoding would break.
+const smokeText = "TunnelSwitch 127.0.0.1:1080 äöü"
 
 const windowClass = appName + "TrayWindow"
 
@@ -175,6 +180,10 @@ func (t *tray) smokeCheck() {
 	}
 	if err != nil {
 		t.logger.Error("sealing", "err", err)
+		return
+	}
+	if err := copyText(t.hwnd, smokeText); err != nil { // the CI reads it
+		t.logger.Error("clipboard", "err", err)
 		return
 	}
 	t.logger.Info("smoke checks ok", "browsers", len(findBrowsers()))
@@ -216,7 +225,7 @@ func wndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 	case msg == trayCallback:
 		switch lParam & 0xFFFF {
 		case wmLButtonUp, ninBalloonUserClick:
-			t.page.show()
+			t.openPage()
 		case wmRButtonUp, wmContextMenu:
 			t.showMenu()
 		}
@@ -225,7 +234,7 @@ func wndProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 		t.refresh()
 		return 0
 	case t.showMessage != 0 && msg == t.showMessage:
-		t.page.show()
+		t.openPage()
 		return 0
 	case msg == wmTimer && wParam == timerWatch:
 		t.addIcon()
@@ -389,6 +398,15 @@ func (t *tray) showMenu() {
 	if len(servers) > 0 {
 		add(mfSeparator, 0, "")
 	}
+	for i, s := range servers {
+		what := proxyAddress(s)
+		if len(servers) > 1 {
+			what += " (" + strings.ReplaceAll(s.Name, "&", "&&") + ")"
+		}
+		add(mfString, menuCopy+uintptr(i), sprintf(tr.T("Copy the address for the browser: %s"), what))
+	}
+	add(mfString, menuCopyPage, tr.T("Copy the address of the page with the switches"))
+	add(mfSeparator, 0, "")
 	add(mfString, menuOpenLog, tr.T("Open log"))
 	auto := uintptr(mfString)
 	if autostartEnabled() {
@@ -415,9 +433,17 @@ func (t *tray) menuCommand(cmd int, servers []server) {
 		go t.toggle(servers[i].ID) // disconnecting may take a moment
 		return
 	}
+	tr := t.app.tr()
+	if i := cmd - menuCopy; i >= 0 && i < len(servers) {
+		address := proxyAddress(servers[i])
+		t.copy(address, sprintf(tr.T("%s belongs into the proxy settings of your browser, not into its address bar."), address))
+		return
+	}
 	switch cmd {
 	case menuOpen:
-		t.page.show()
+		t.openPage()
+	case menuCopyPage:
+		t.copyPage()
 	case menuOpenLog:
 		t.open(t.app.paths.LogFile)
 	case menuAutostart:
@@ -432,6 +458,57 @@ func (t *tray) menuCommand(cmd int, servers []server) {
 		t.logger.Info("quit by user")
 		procDestroyWindow.Call(t.hwnd)
 	}
+}
+
+// openPage shows the page in the chosen browser. Whoever opens it by hand
+// gets the address instead. Only on the thread of the window (clipboard).
+func (t *tray) openPage() {
+	if !t.page.show() {
+		t.copyPage()
+	}
+}
+
+func (t *tray) copyPage() {
+	t.copy(t.page.guard.url(), t.app.tr().T("Paste it into the address bar of the browser you like and make a bookmark there."))
+}
+
+// firstPage is the page at the start. No browser opens before the user
+// said which one.
+func (t *tray) firstPage() {
+	switch t.app.store.get().PageBrowser {
+	case pageOwn:
+		return
+	case "":
+		tr, choice := t.app.tr(), pageOwn
+		if askYesNo(sprintf(tr.T("TunnelSwitch is running. Its switches are on a page in the browser: %s"), t.page.address()) + "\n\n" +
+			tr.T("Open it in the standard browser of Windows?") + "\n\n" +
+			tr.T("If you choose No, the address is copied. Paste it into the browser you like and make a bookmark there. You can change this in the settings at any time.")) {
+			choice = pageStandard
+		}
+		if err := t.app.store.change(func(s *settings) error { s.PageBrowser = choice; return nil }); err != nil {
+			t.logger.Warn("choice of the browser not saved", "err", err)
+		}
+	}
+	procPostMessageW.Call(t.hwnd, t.showMessage, 0, 0)
+}
+
+// ask: a tunnel needs an answer that only the page can take.
+func (t *tray) ask() {
+	if t.page.isOpen() || t.page.show() {
+		return
+	}
+	tr := t.app.tr()
+	t.notify(tr.T("A server needs your answer"), sprintf(tr.T("Open the page of TunnelSwitch: %s"), t.page.address()), true)
+}
+
+// copy puts text into the clipboard and says what it is for.
+func (t *tray) copy(text, hint string) {
+	if err := copyText(t.hwnd, text); err != nil {
+		t.logger.Warn("clipboard", "err", err)
+		t.notify(appName, t.app.tr().T("Windows did not take the text into the clipboard"), true)
+		return
+	}
+	t.notify(t.app.tr().T("Copied"), hint, false)
 }
 
 func (t *tray) toggle(id string) {

@@ -84,15 +84,30 @@ const (
 
 // settings is the whole file.
 type settings struct {
-	Version  int      `json:"version"`
-	Language string   `json:"language"`
-	CheckIP  bool     `json:"checkIP"`
-	Notify   bool     `json:"notify"`
-	Servers  []server `json:"servers"`
+	Version  int    `json:"version"`
+	Language string `json:"language"`
+	CheckIP  bool   `json:"checkIP"`
+	Notify   bool   `json:"notify"`
+	OpenPage bool   `json:"openPage"` // show the page at a start by hand
+	// PageBrowser opens the page: "" not asked yet, pageStandard, pageOwn
+	// (the user opens it, with a bookmark) or the ID of a browser.
+	PageBrowser string   `json:"pageBrowser"`
+	PageKey     string   `json:"pageKey"` // sealed; the same for ever, or a bookmark would end
+	Servers     []server `json:"servers"`
+}
+
+const (
+	pageStandard = "standard"
+	pageOwn      = "own"
+)
+
+func validPageBrowser(id string) bool {
+	_, known := knownBrowsers[id]
+	return known || id == pageStandard || id == pageOwn
 }
 
 func defaultSettings() settings {
-	return settings{Version: storeVersion, Language: langAuto, CheckIP: true, Notify: true, Servers: []server{}}
+	return settings{Version: storeVersion, Language: langAuto, CheckIP: true, Notify: true, OpenPage: true, Servers: []server{}}
 }
 
 // store guards the settings. Everything outside works with copies.
@@ -137,6 +152,9 @@ func (st *store) get() settings {
 	defer st.mu.Unlock()
 	return st.data.clone()
 }
+
+// pageAtStart: without a server there is nothing to do but add one.
+func (s settings) pageAtStart() bool { return s.OpenPage || len(s.Servers) == 0 }
 
 func (s settings) clone() settings {
 	s.Servers = slices.Clone(s.Servers)

@@ -13,10 +13,7 @@ import (
 
 func guardedMux(t *testing.T) (*webGuard, http.Handler) {
 	t.Helper()
-	g, err := newWebGuard("tunnelswitch", 8765)
-	if err != nil {
-		t.Fatal(err)
-	}
+	g := newWebGuard("tunnelswitch", 8765, newGuardKey())
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("page")) })                        // ignore: test handler
 	mux.HandleFunc("/api/delete", requireJSON(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("done")) })) // ignore: test handler
@@ -38,9 +35,8 @@ func call(h http.Handler, method, target, host string, cookie *http.Cookie, cont
 }
 
 func TestGuardKeyIsRandomAndLongEnough(t *testing.T) {
-	a, _ := newWebGuard("x", 1) // ignore: crypto/rand does not fail here
-	b, _ := newWebGuard("x", 1) // ignore: same
-	if len(a.key) != 2*guardKeyBytes || a.key == b.key {
+	a, b := newGuardKey(), newGuardKey()
+	if !guardKeyOK(a) || len(a) != 2*guardKeyBytes || a == b || guardKeyOK("") || guardKeyOK(a[2:]) || guardKeyOK("x"+a[1:]) {
 		t.Fatal("the key must be 32 random bytes, new each time")
 	}
 }
@@ -74,7 +70,7 @@ func TestGuardKeyInAddressBecomesCookie(t *testing.T) {
 		t.Fatalf("want a redirect to the bare address, got %d %q", w.Code, w.Header().Get("Location"))
 	}
 	cookies := w.Result().Cookies()
-	if len(cookies) != 1 || cookies[0].Name != "tunnelswitch_8765" || !cookies[0].HttpOnly || cookies[0].SameSite != http.SameSiteStrictMode {
+	if len(cookies) != 1 || cookies[0].Name != "tunnelswitch_8765" || !cookies[0].HttpOnly || cookies[0].MaxAge != cookieAge || cookies[0].SameSite != http.SameSiteStrictMode {
 		t.Fatalf("cookie: %+v", cookies)
 	}
 	if w := call(h, "GET", "/", "127.0.0.1:8765", cookies[0], ""); w.Code != http.StatusOK {

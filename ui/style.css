@@ -218,6 +218,7 @@ textarea { resize: vertical; min-height: 90px; }
 .copyable .fact-value { white-space: nowrap; }
 .copyable { display: flex; align-items: center; gap: 8px; justify-content: space-between; }
 .small { padding: 5px 11px; font-size: 13px; }
+a.primary { text-decoration: none; }
 .buttons { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .buttons select { width: auto; }
 .service { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--border); flex-wrap: wrap; }

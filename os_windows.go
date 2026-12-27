@@ -3,16 +3,19 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 // What only Windows can answer or start: browsers, Remote Desktop, a
-// terminal, the language of the system.
+// terminal, the language of the system, the clipboard.
 package main
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"syscall"
+	"time"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
@@ -115,4 +118,50 @@ func system32(name string) string {
 		return name
 	}
 	return filepath.Join(dir, name)
+}
+
+const (
+	cfUnicodeText = 13
+	gmemMoveable  = 0x0002
+)
+
+// copyText puts text into the clipboard; hwnd is a window of this thread.
+func copyText(hwnd uintptr, text string) error {
+	// Another program may hold the clipboard for a moment.
+	var r uintptr
+	var err error
+	for range 10 {
+		if r, _, err = procOpenClipboard.Call(hwnd); r != 0 {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if r == 0 {
+		return fmt.Errorf("OpenClipboard: %w", err)
+	}
+	defer procCloseClipboard.Call()
+	if r, _, err := procEmptyClipboard.Call(); r == 0 {
+		return fmt.Errorf("EmptyClipboard: %w", err)
+	}
+	utf16, err := windows.UTF16FromString(text)
+	if err != nil {
+		return err
+	}
+	size := uintptr(len(utf16)) * unsafe.Sizeof(utf16[0])
+	mem, _, err := procGlobalAlloc.Call(gmemMoveable, size)
+	if mem == 0 {
+		return fmt.Errorf("GlobalAlloc: %w", err)
+	}
+	place, _, err := procGlobalLock.Call(mem)
+	if place == 0 {
+		procGlobalFree.Call(mem)
+		return fmt.Errorf("GlobalLock: %w", err)
+	}
+	procRtlMoveMemory.Call(place, uintptr(unsafe.Pointer(&utf16[0])), size)
+	procGlobalUnlock.Call(mem)
+	if r, _, err := procSetClipboardData.Call(cfUnicodeText, mem); r == 0 {
+		procGlobalFree.Call(mem) // else it belongs to Windows now
+		return fmt.Errorf("SetClipboardData: %w", err)
+	}
+	return nil
 }

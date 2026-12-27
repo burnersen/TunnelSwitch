@@ -40,6 +40,11 @@ var (
 	procGetSystemMetrics       = user32.NewProc("GetSystemMetrics")
 	procMessageBoxW            = user32.NewProc("MessageBoxW")
 
+	procOpenClipboard    = user32.NewProc("OpenClipboard")
+	procEmptyClipboard   = user32.NewProc("EmptyClipboard")
+	procSetClipboardData = user32.NewProc("SetClipboardData")
+	procCloseClipboard   = user32.NewProc("CloseClipboard")
+
 	procFindWindowW              = user32.NewProc("FindWindowW")
 	procGetWindowThreadProcessId = user32.NewProc("GetWindowThreadProcessId")
 	procAllowSetForegroundWindow = user32.NewProc("AllowSetForegroundWindow")
@@ -48,6 +53,12 @@ var (
 
 	procShellNotifyIconW = shell32.NewProc("Shell_NotifyIconW")
 	procShellExecuteW    = shell32.NewProc("ShellExecuteW")
+
+	procGlobalAlloc   = kernel32.NewProc("GlobalAlloc")
+	procGlobalFree    = kernel32.NewProc("GlobalFree")
+	procGlobalLock    = kernel32.NewProc("GlobalLock")
+	procGlobalUnlock  = kernel32.NewProc("GlobalUnlock")
+	procRtlMoveMemory = kernel32.NewProc("RtlMoveMemory")
 
 	procGetModuleHandleW         = kernel32.NewProc("GetModuleHandleW")
 	procCreateMutexW             = kernel32.NewProc("CreateMutexW")
@@ -97,6 +108,9 @@ const (
 	swShowNormal    = 1
 	mbIconWarning   = 0x30
 	mbSetForeground = 0x10000
+	mbYesNo         = 0x4
+	mbIconQuestion  = 0x20
+	idYes           = 6
 
 	errorAlreadyExists = 183
 )
@@ -146,4 +160,10 @@ func attachParentConsole() {
 func showMessageBox(text string) {
 	body, title := utf16Ptr(text), utf16Ptr(appName)
 	procMessageBoxW.Call(0, uintptr(unsafe.Pointer(body)), uintptr(unsafe.Pointer(title)), mbIconWarning|mbSetForeground)
+}
+
+func askYesNo(text string) bool {
+	body, title := utf16Ptr(text), utf16Ptr(appName)
+	r, _, _ := procMessageBoxW.Call(0, uintptr(unsafe.Pointer(body)), uintptr(unsafe.Pointer(title)), mbYesNo|mbIconQuestion|mbSetForeground)
+	return r == idYes
 }

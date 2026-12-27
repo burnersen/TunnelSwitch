@@ -617,12 +617,9 @@ func (a *app) openForward(id string, index int) error {
 	if index < 0 || index >= len(s.Forwards) {
 		return userError(nil, "This service is no longer in the list", "Load the page again.")
 	}
-	f := s.Forwards[index]
-	switch f.Kind {
-	case kindRDP:
+	// A web page is opened by the page itself, in the browser it is in.
+	if f := s.Forwards[index]; f.Kind == kindRDP {
 		return startRemoteDesktop(fmt.Sprintf("127.0.0.1:%d", f.Port))
-	case kindWeb:
-		return openURL(fmt.Sprintf("http://127.0.0.1:%d/", f.Port))
 	}
 	return userError(nil, "There is no program for this service", "Use its address in the program you need it for.")
 }
