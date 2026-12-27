@@ -128,15 +128,6 @@ func TestPageFromAddingToRemoving(t *testing.T) {
 	}
 }
 
-func TestPageNeedsTheKey(t *testing.T) {
-	_, c := openTestPage(t, testApp(t))
-	for _, path := range []string{"/", "/api/state", "/app.js"} {
-		if code, _, err := read(&http.Client{Transport: &http.Transport{}}, c.base+path); err != nil || code != http.StatusForbidden {
-			t.Errorf("%s: %d %v", path, code, err)
-		}
-	}
-}
-
 func TestSettingsThroughThePage(t *testing.T) {
 	a := testApp(t)
 	_, c := openTestPage(t, a)
@@ -289,9 +280,9 @@ func TestBookmarkOutlivesARestart(t *testing.T) {
 	if code, body, err := read(c.http, again.address()); err != nil || code != 200 || !strings.Contains(body, "app.js") {
 		t.Errorf("the bookmark: %d %q %v", code, body, err)
 	}
-	// Another browser is told what to do and gets nothing else.
-	if code, body, err := read(http.DefaultClient, again.address()); err != nil || code != 403 || !strings.Contains(body, "does not know TunnelSwitch") || strings.Contains(body, again.guard.key) {
-		t.Errorf("a stranger: %d %q %v", code, body, err)
+	// Every other browser of this user too, without a key.
+	if code, body, err := read(http.DefaultClient, again.address()); err != nil || code != 200 || !strings.Contains(body, "app.js") {
+		t.Errorf("another browser: %d %q %v", code, body, err)
 	}
 	raw, err := os.ReadFile(a.paths.ConfigFile)
 	if err != nil || strings.Contains(string(raw), again.guard.key) {
@@ -326,5 +317,23 @@ func TestOthersReachThePage(t *testing.T) {
 	p.answer(w, nil, fmt.Errorf("add: %w", &othersError{readOthers("x\nTS:other tunnelswitch-00ff on-MY-PC-2026-12-27 from-aa\nTS:other tunnelswitch-11\nTS:ask\n")}))
 	if want := `{"others":[{"computer":"MY-PC","date":"2026-12-27"},{"computer":"","date":""}]}`; w.Code != 200 || strings.TrimSpace(w.Body.String()) != want {
 		t.Errorf("%d %s", w.Code, w.Body)
+	}
+}
+
+// When the computer does not say whose browser it is, the page tells what to
+// do, and the address that is copied then has the key.
+func TestUnknownBrowserNeedsTheKey(t *testing.T) {
+	p, _ := openTestPage(t, testApp(t))
+	if p.copyAddress() != p.address() || strings.Contains(p.address(), "t=") {
+		t.Errorf("copied: %s", p.copyAddress())
+	}
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest("GET", p.address(), nil) // over no connection
+	p.server.Handler.ServeHTTP(w, r)
+	if w.Code != 403 || !strings.Contains(w.Body.String(), "whose browser") || strings.Contains(w.Body.String(), p.guard.key) {
+		t.Errorf("%d %s", w.Code, w.Body)
+	}
+	if p.copyAddress() != p.guard.url() {
+		t.Error("the copied address does not help")
 	}
 }

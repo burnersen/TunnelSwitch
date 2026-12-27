@@ -44,13 +44,16 @@ async function call(name, body) {
 }
 
 async function refresh() {
+  const before = state;
   try {
     state = await call("state");
     $("offline").hidden = true;
   } catch (e) {
+    if (before && before.update.busy) e = { msg: t("TunnelSwitch starts anew …"), hint: t("This takes a few seconds.") };
     fillError($("offline"), e);
     return;
   }
+  if (before && before.version !== state.version) location.reload(); // the page of the new version
   I18N.use(state.language);
   paint();
 }
@@ -97,6 +100,31 @@ async function copy(text) {
   }
 }
 
+// ---- a new version
+
+let updateHidden = ""; // "Later", until the page is opened anew
+
+function paintUpdate(u) {
+  const box = $("update");
+  box.hidden = !u.busy && !u.problem && (!u.version || u.version === updateHidden);
+  const key = JSON.stringify([u, state.language]);
+  if (box.hidden || box.dataset.key === key) return;
+  box.dataset.key = key;
+  if (u.busy) {
+    box.replaceChildren(el("p", {}, u.percent < 100 ? t("The new version is loaded: {n} %", { n: u.percent }) : t("TunnelSwitch starts anew …")));
+    return;
+  }
+  const again = (e) => act(e.currentTarget, "update/install", {});
+  box.replaceChildren(
+    el("div", {},
+      el("p.msg", {}, u.problem ? u.problem.msg : t("TunnelSwitch {version} is out", { version: u.version })),
+      el("p.hint", {}, u.problem ? u.problem.hint : t("Tunnels that are on stop for a few seconds and come back."))),
+    el("div.buttons", {},
+      u.notes && el("a.button", { href: u.notes, target: "_blank", rel: "noreferrer" }, t("What is new?")),
+      el("button.ghost", { onclick: () => { updateHidden = u.version; act(null, "update/look", {}); box.hidden = true; } }, t("Later")),
+      el("button.primary", { onclick: again }, u.problem ? t("Try again") : t("Update now"))));
+}
+
 // ---- the list
 
 function paint() {
@@ -105,6 +133,7 @@ function paint() {
     const text = t(n.dataset.t);
     if (n.textContent !== text) n.textContent = text;
   }
+  paintUpdate(state.update);
   const list = $("tunnels");
   if (!state.servers.length) {
     if (!list.querySelector(".empty") || list.dataset.lang !== state.language) list.replaceChildren(emptyCard());
@@ -524,6 +553,18 @@ function settings() {
     const ip = el("input", { type: "checkbox", checked: now.checkIP });
     const notify = el("input", { type: "checkbox", checked: now.notify });
     const page = el("input", { type: "checkbox", checked: now.openPage });
+    const look = el("input", { type: "checkbox", checked: now.lookForUpdates });
+    const auto2 = el("input", { type: "checkbox", checked: now.autoUpdate });
+    const alone = () => { auto2.disabled = !look.checked; };
+    look.addEventListener("change", alone);
+    alone();
+    const lookNow = async (e) => {
+      const { ok, result } = await act(e.currentTarget, "update/look", {});
+      if (!ok) return;
+      updateHidden = "";
+      if (result.version) { close(); paint(); } else toast(t("You have the newest version."));
+    };
+    const before = async (e) => { if ((await act(e.currentTarget, "update/back", {})).ok) close(); };
     const choices = [["standard", t("Standard browser of Windows")], ...state.browsers.map((b) => [b.id, b.name]), ["own", t("None, I open it myself with a bookmark")]];
     if (!choices.some(([v]) => v === now.browser)) choices.unshift([now.browser, now.browser]);
     const browser = el("select", {}, choices.map(([v, label]) => el("option", { value: v, selected: v === now.browser }, label)));
@@ -533,15 +574,19 @@ function settings() {
     form(content, box, close, [
       field(t("Language"), lang),
       field(t("Browser for this page"), browser),
-      el("p.hint", {}, t("Bookmark for this browser:"), " ", el("code.selectable", {}, location.origin + "/"), " ",
-        t("To use another one, right click the icon in the taskbar, copy the address of this page and paste it there once.")),
+      el("p.hint", {}, el("code.selectable", {}, location.origin + "/"), " ", t("works as a bookmark in every browser on this computer.")),
       check(page, t("Open this page when TunnelSwitch starts")),
       check(auto, t("Start with Windows")),
       check(notify, t("Show a message when a tunnel connects or is lost")),
       check(ip, t("Show which address web pages see (asks checkip.amazonaws.com or api.ipify.org through the tunnel)")),
+      check(look, t("Look for a new version once a day (asks GitHub)")),
+      check(auto2, t("Install new versions by itself, while no tunnel is on")),
+      el("div.buttons", {},
+        el("button.link", { type: "button", onclick: lookNow }, t("Look for a new version now")),
+        state.update.back && el("button.link", { type: "button", onclick: before }, t("Bring back the version before"))),
       el("p.hint.selectable", {}, `TunnelSwitch ${state.version} · ${t("Log")}: ${state.logFile}`),
     ], t("Save"), async () => {
-      await call("settings", { language: lang.value, autostart: auto.checked, checkIP: ip.checked, notify: notify.checked, openPage: page.checked, browser: browser.value });
+      await call("settings", { language: lang.value, autostart: auto.checked, checkIP: ip.checked, notify: notify.checked, openPage: page.checked, browser: browser.value, lookForUpdates: look.checked, autoUpdate: look.checked && auto2.checked });
       close();
       await refresh();
     });

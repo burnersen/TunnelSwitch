@@ -38,6 +38,8 @@ type pageServer struct {
 	server    *http.Server
 	quit      func()
 	autostart autostarter
+	updates   *updater
+	working   atomic.Int32 // actions of the page that run
 	seen      atomic.Int64 // when the page last asked, Unix time
 }
 
@@ -55,14 +57,15 @@ func startPage(a *app, quit func()) (*pageServer, error) {
 	if err != nil {
 		return nil, userError(err, "TunnelSwitch cannot open its page", "Something blocks connections inside this computer, maybe security software.")
 	}
-	guard := newWebGuard(appID, ln.Addr().(*net.TCPAddr).Port, a.pageKey())
+	guard := newWebGuard(appID, ln.Addr().(*net.TCPAddr).Port, a.pageKey(), a.logger)
 	guard.stranger = func(w http.ResponseWriter, _ *http.Request) {
 		tr := a.tr()
-		writePage(w, http.StatusForbidden, tr.T("This browser does not know TunnelSwitch yet"),
-			tr.T("Right click the icon of TunnelSwitch at the bottom right of the taskbar, choose “Copy the address of the page with the switches” and paste it here once. After that a bookmark is enough."))
+		writePage(w, http.StatusForbidden, tr.T("TunnelSwitch does not know whose browser this is"),
+			tr.T("It only lets the Windows user in who started it. If that is you: right click the icon of TunnelSwitch at the bottom right of the taskbar, choose “Copy the address of the page with the switches” and paste it here once. After that a bookmark is enough."))
 	}
 	p := &pageServer{app: a, guard: guard, quit: quit, autostart: autostarter{autostartEnabled, setAutostart}}
-	p.server = &http.Server{Handler: guard.wrap(p.routes()), ReadHeaderTimeout: 10 * time.Second, ErrorLog: quietLog()}
+	p.updates = newUpdater(a, quit, &p.working, p.isOpen)
+	p.server = &http.Server{Handler: guard.wrap(p.routes()), ReadHeaderTimeout: 10 * time.Second, ErrorLog: quietLog(), ConnContext: guard.connContext}
 	go func() {
 		if err := p.server.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
 			a.logger.Error("page server ended", "err", err)
@@ -75,9 +78,18 @@ func quietLog() *log.Logger { return slog.NewLogLogger(slog.DiscardHandler, slog
 
 func (p *pageServer) close() { p.server.Close() }
 
-// address is the one for a bookmark, without the key.
+// address is the one for every browser of this user, and for a bookmark.
 func (p *pageServer) address() string {
 	return fmt.Sprintf("http://%s/", guardListenAddr(p.guard.port))
+}
+
+// copyAddress is the one for the clipboard: the bare one, but with the key
+// after a browser was refused.
+func (p *pageServer) copyAddress() string {
+	if p.guard.refused.Load() {
+		return p.guard.url()
+	}
+	return p.address()
 }
 
 // pageKey is the key of the page. If it cannot be read or saved, this run
@@ -220,6 +232,16 @@ func (p *pageServer) routes() http.Handler {
 	action(mux, p, "settings", func(_ context.Context, q settingsRequest) (any, error) {
 		return nil, p.saveSettings(q)
 	})
+	action(mux, p, "update/look", func(ctx context.Context, _ struct{}) (any, error) {
+		found, err := p.updates.look(ctx)
+		return map[string]string{"version": found}, err
+	})
+	action(mux, p, "update/install", func(context.Context, struct{}) (any, error) {
+		return nil, p.updates.start()
+	})
+	action(mux, p, "update/back", func(context.Context, struct{}) (any, error) {
+		return nil, p.updates.back()
+	})
 	action(mux, p, "quit", func(_ context.Context, _ struct{}) (any, error) {
 		// The answer still has to reach the page.
 		time.AfterFunc(300*time.Millisecond, p.quit)
@@ -242,6 +264,8 @@ func action[Q any](mux *http.ServeMux, p *pageServer, name string, f func(contex
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), slowAction)
 		defer cancel()
+		p.working.Add(1)
+		defer p.working.Add(-1)
 		result, err := f(ctx, q)
 		p.answer(w, result, err)
 	}))
@@ -284,12 +308,14 @@ func (p *pageServer) problem(err error) *problem {
 }
 
 type settingsRequest struct {
-	Language  string `json:"language"`
-	CheckIP   bool   `json:"checkIP"`
-	Notify    bool   `json:"notify"`
-	OpenPage  bool   `json:"openPage"`
-	Browser   string `json:"browser"` // the one for this page
-	Autostart bool   `json:"autostart"`
+	Language       string `json:"language"`
+	CheckIP        bool   `json:"checkIP"`
+	Notify         bool   `json:"notify"`
+	OpenPage       bool   `json:"openPage"`
+	Browser        string `json:"browser"` // the one for this page
+	Autostart      bool   `json:"autostart"`
+	LookForUpdates bool   `json:"lookForUpdates"`
+	AutoUpdate     bool   `json:"autoUpdate"`
 }
 
 func (p *pageServer) saveSettings(q settingsRequest) error {
@@ -308,6 +334,7 @@ func (p *pageServer) saveSettings(q settingsRequest) error {
 	}
 	err := p.app.store.change(func(s *settings) error {
 		s.Language, s.CheckIP, s.Notify, s.OpenPage, s.PageBrowser = q.Language, q.CheckIP, q.Notify, q.OpenPage, q.Browser
+		s.LookForUpdates, s.AutoUpdate = q.LookForUpdates, q.AutoUpdate
 		return nil
 	})
 	p.app.onChange()
@@ -321,6 +348,7 @@ type pageState struct {
 	Language string          `json:"language"` // the one to show
 	Settings settingsRequest `json:"settings"`
 	LogFile  string          `json:"logFile"`
+	Update   updateState     `json:"update"`
 	Browsers []pageBrowser   `json:"browsers"`
 	Servers  []pageItem      `json:"servers"`
 	// NextForward: a free port to suggest for a new service.
@@ -367,7 +395,8 @@ func (p *pageServer) state() pageState {
 	set := p.app.store.get()
 	out := pageState{
 		Version: version, Language: translatorFor(set.Language).lang, LogFile: p.app.paths.LogFile,
-		Settings:    settingsRequest{set.Language, set.CheckIP, set.Notify, set.OpenPage, cmp.Or(set.PageBrowser, pageStandard), p.autostart.enabled()},
+		Settings:    settingsRequest{set.Language, set.CheckIP, set.Notify, set.OpenPage, cmp.Or(set.PageBrowser, pageStandard), p.autostart.enabled(), set.LookForUpdates, set.AutoUpdate},
+		Update:      p.updateState(),
 		Browsers:    []pageBrowser{},
 		Servers:     []pageItem{},
 		NextForward: freePort(set.Servers, firstForwardPort),

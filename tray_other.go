@@ -9,6 +9,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/signal"
@@ -21,6 +22,8 @@ type trayOptions struct {
 	smoke    bool
 	openPage bool
 	warning  error
+	connect  []string // on before an update
+	updated  bool
 }
 
 func runTray(opts trayOptions) error {
@@ -35,12 +38,17 @@ func runTray(opts trayOptions) error {
 	if opts.warning != nil {
 		opts.app.logger.Warn("list of servers", "err", opts.warning)
 	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if !opts.smoke {
+		go page.updates.watch(ctx)
+	}
 	if opts.smoke {
 		time.AfterFunc(500*time.Millisecond, func() { stop <- os.Interrupt })
 	} else {
-		fmt.Println(page.guard.url())
+		fmt.Println(page.address())
 	}
-	go opts.app.startAll()
+	go opts.app.startAll(opts.connect)
 	<-stop
 	return nil
 }

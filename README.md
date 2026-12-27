@@ -14,7 +14,7 @@ A small Windows program that opens an SSH tunnel to any server of yours and give
 [![License: GPLv3](https://img.shields.io/badge/License-GPLv3-blue)](#-license)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20me-FF5E5B?logo=kofi&logoColor=white)](https://ko-fi.com/burnersen)
 
-**[⬇️ Download](https://github.com/burnersen/TunnelSwitch/releases)** · **[📖 Manual](MANUAL.md)** · **[☕ Buy me a coffee](https://ko-fi.com/burnersen)**
+**[⬇️ Download](https://github.com/burnersen/TunnelSwitch/releases/latest)** · **[📖 Manual](MANUAL.md)** · **[☕ Buy me a coffee](https://ko-fi.com/burnersen)**
 
 <img src="docs/screenshot-en.png" alt="TunnelSwitch with one connected server: its address for the browser, the address web pages see, and its Remote Desktop" width="760">
 
@@ -38,6 +38,7 @@ A small Windows program that opens an SSH tunnel to any server of yours and give
 - **Remote Desktop without an open port:** the Remote Desktop, a web page or any other service of the server, on your PC only.
 - **A user on the server that may only tunnel,** made for you on the first sign-in. Or use a login you have, root too. Or paste the commands yourself.
 - **Comes back by itself** after sleep, a new WLAN or a restart of the server.
+- **Updates on a click,** checked before the swap, the version before stays as a backup.
 - **German and English.**
 
 ## 💻 Requirements

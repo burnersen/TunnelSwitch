@@ -17,8 +17,10 @@
 //	browser.go          a browser window with a profile of its own
 //	store.go            servers and settings (JSON), all checks of input
 //	page.go             the web server of the page, one address per action
-//	webguard.go         who may use it: only the tab the program opened
+//	webguard.go         who may use it: only browsers of the same user
+//	sameuser_*.go       which user opened a connection
 //	ui/                 the page; ui/i18n.js holds all German texts
+//	updater.go update.go    looks for a new version and puts it in place
 //	texts.go            English source texts, German from ui/i18n.js
 //	icon.go             the icon with its coloured dot (no Windows, testable)
 //	tray_windows.go     icon, menu, notifications, message loop
@@ -81,9 +83,11 @@ func main() {
 type options struct {
 	showVersion bool
 	debug       bool
-	check       bool // -check: check the settings, change nothing, end
-	smoke       bool // -smoketest: start the tray and end by itself after a few seconds (CI)
-	autostart   bool // -autostart: started by Windows, do not open the page
+	check       bool   // -check: check the settings, change nothing, end
+	smoke       bool   // -smoketest: start the tray and end by itself after a few seconds (CI)
+	afterUpdate int    // -after-update: the process of the version before
+	connect     string // -connect: tunnels that were on before the update
+	autostart   bool   // -autostart: started by Windows, do not open the page
 }
 
 // run is main without os.Exit: cleanup always runs, and tests call it with
@@ -144,6 +148,11 @@ func run(args []string, stdout, stderr io.Writer) (code int) {
 		return checkStore(out, logger, paths)
 	}
 
+	if opts.afterUpdate > 0 {
+		if err := waitForExit(opts.afterUpdate, 30*time.Second); err != nil {
+			logger.Warn("after the update", "err", err)
+		}
+	}
 	st, warning, err := openStore(paths.ConfigFile, time.Now())
 	if err != nil {
 		return finish(out, logger, paths.LogFile, err)
@@ -151,7 +160,7 @@ func run(args []string, stdout, stderr io.Writer) (code int) {
 	out.tr = translatorFor(st.get().Language)
 	a := newApp(logger, paths, st)
 	defer a.closeAll()
-	err = runTray(trayOptions{app: a, smoke: opts.smoke, openPage: !opts.autostart && !opts.smoke && st.get().pageAtStart(), warning: warning})
+	err = runTray(trayOptions{app: a, smoke: opts.smoke, openPage: !opts.autostart && !opts.smoke && st.get().pageAtStart(), warning: warning, connect: strings.Split(opts.connect, ","), updated: opts.afterUpdate > 0})
 	return finish(out, logger, paths.LogFile, err)
 }
 
@@ -164,6 +173,8 @@ func parseFlags(args []string, stderr io.Writer) (options, error) {
 	set.BoolVar(&opts.check, "check", false, "check the list of servers (changes nothing) and end")
 	set.BoolVar(&opts.autostart, "autostart", false, "start without opening the page (used by Start with Windows)")
 	set.BoolVar(&opts.smoke, "smoketest", false, "start and end by itself after a few seconds (for the CI)")
+	set.IntVar(&opts.afterUpdate, "after-update", 0, "wait for this process to end first (used by an update)")
+	set.StringVar(&opts.connect, "connect", "", "connect these servers as well (used by an update)")
 	set.Usage = func() {
 		fmt.Fprintf(stderr, "%s %s\n\nUsage:\n  %s [flags]\n\nWithout flags %s starts in the notification area of the taskbar.\n\nFlags:\n", appName, version, appName, appName)
 		set.PrintDefaults()

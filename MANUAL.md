@@ -33,9 +33,9 @@ The tunnel user only works from here: `/var/lib/tunnelswitch` belongs to root, i
 - **The switch** connects and disconnects. The same servers are in the menu of the icon (right click). The dot at the icon says how things are: green connected, orange connecting, red something needs you.
 - **Open browser through the tunnel** opens a window with a profile of its own, one per server and browser. Its logins and cookies stay there and your normal browser stays as it is. Browser add-ons have to be installed there once.
 - **Address for the browser:** type it into any browser or program yourself, **Enter the address** shows how. The port stays the same, so once is enough. When the tunnel is off, the address answers with a page that says so; nothing goes out by the direct way.
-- **Your normal Firefox with one click:** get `TunnelSwitch-firefox.xpi` from the [newest version](https://github.com/burnersen/TunnelSwitch/releases), drag the file into a Firefox window and confirm. Allow private windows there, or Firefox does not let it change the setting. A click on the icon sends Firefox through the server (green dot), the next one takes it back. Firefox itself stays on "No proxy", and other proxy extensions have to be off. If your server has another address than `127.0.0.1:1080`: right click the icon > Manage Extension > Preferences.
+- **Your normal Firefox with one click:** get `TunnelSwitch-firefox.xpi` from the [newest version](https://github.com/burnersen/TunnelSwitch/releases/latest), drag the file into a Firefox window and confirm. Allow private windows there, or Firefox does not let it change the setting. A click on the icon sends Firefox through the server (green dot), the next one takes it back. Firefox itself stays on "No proxy", and other proxy extensions have to be off. If your server has another address than `127.0.0.1:1080`: right click the icon > Manage Extension > Preferences.
 - **The menu of the icon** (right click) does the daily work without the page: switch a server on or off, copy the address for the browser, copy the address of the page with the switches.
-- **The page with the switches in the browser you like:** at the first start TunnelSwitch asks whether it may use the standard browser. If you say No, the address is copied: paste it into your browser and make a bookmark, `http://127.0.0.1:8791/`. The bookmark stays valid, also after a restart and an update. Every other browser needs the copied address once, too. The page is there while TunnelSwitch runs.
+- **The page with the switches in the browser you like:** at the first start TunnelSwitch asks whether it may use the standard browser. If you say No, the address is copied: paste it into your browser and make a bookmark, `http://127.0.0.1:8791/`. The bookmark stays valid, also after a restart and an update. It works in every browser on this PC. The page is there while TunnelSwitch runs.
 - **Web pages now see** shows the address of the server as the internet sees it.
 - **Add service:** Remote Desktop, a web page or any other port of the server on this computer. `127.0.0.1:3389` as the target is the Remote Desktop of the server itself; `192.168.1.20:80` would be another device in its network.
 - **Terminal** opens a console window with SSH on the server, with the login you signed in with. It asks for the password itself.
@@ -53,6 +53,8 @@ If the connection breaks, TunnelSwitch tries again after 1, 2, 5, 10 and 30 seco
 | Open this page when TunnelSwitch starts | on | off: TunnelSwitch starts quietly, only its icon appears |
 | Show a message when a tunnel connects or is lost | on | the notifications of the icon |
 | Show which address web pages see | on | asks checkip.amazonaws.com, or api.ipify.org, through the tunnel |
+| Look for a new version once a day | on | asks GitHub for the number of the newest version, nothing else is sent |
+| Install new versions by itself | off | only while no tunnel is on and its page is closed; otherwise you get the notice |
 
 Per server under **Edit**: name, SSH port, port of the address for the browser, services, and whether it connects when TunnelSwitch starts.
 
@@ -77,15 +79,17 @@ Exit codes: `0` everything fine, `1` something failed (the message says what to 
 
 **Portable:** an empty file `portable.txt` next to the exe keeps everything in that folder. Saved logins still open on the same Windows account only.
 
-**Update:** quit TunnelSwitch (right click the icon), replace the exe, start it again. **Uninstall:** remove the servers in the list (with the tunnel user), switch off *Start with Windows*, quit, delete the exe and the folders above.
+**Update:** when a new version is out, the page says so: **Update now** loads it, compares its checksum with the list of the release, tries whether it starts, puts it in place and starts it. Tunnels that are on stop for a few seconds and come back. The version before stays next to it as `TunnelSwitch.exe.bak`, and **Bring back the version before** in the settings returns to it (and switches off installing by itself). By hand: quit TunnelSwitch (right click the icon), replace the exe, start it again. The Firefox extension stays as it is.
+
+**Uninstall:** remove the servers in the list (with the tunnel user), switch off *Start with Windows*, quit, delete the exe and the folders above.
 
 ## How it is protected
 
 - The server's key is checked before any password is sent.
 - Saved passwords and keys are sealed by Windows (DPAPI) for your account. The page never gets them back.
 - The address for the browser and the services listen on `127.0.0.1` only: other devices cannot use them. Every program on your PC can, that is how proxies without a password work.
-- The page of TunnelSwitch only opens in browsers that got its address from the program once; other web pages cannot reach it. Do not pass the copied address on: whoever sits at your PC could switch with it.
-- No telemetry, no update check, no account.
+- The page of TunnelSwitch opens for your Windows account only: TunnelSwitch asks Windows whose program is calling. Other accounts on the PC, other devices and other web pages are refused.
+- No telemetry, no account. Once a day it asks GitHub for the number of the newest version; you can switch that off.
 
 ## Passwords and keys: what you have to keep
 

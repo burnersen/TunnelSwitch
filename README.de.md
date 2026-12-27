@@ -8,7 +8,7 @@
 
 Ein kleines Windows-Programm, das einen SSH-Tunnel zu einem Server deiner Wahl öffnet und dir eine Adresse für den Browser gibt. Eine EXE, nichts zu installieren.
 
-**[⬇️ Herunterladen](https://github.com/burnersen/TunnelSwitch/releases)** · **[📖 Anleitung](ANLEITUNG.md)** · **[☕ Kaffee ausgeben](https://ko-fi.com/burnersen)**
+**[⬇️ Herunterladen](https://github.com/burnersen/TunnelSwitch/releases/latest)** · **[📖 Anleitung](ANLEITUNG.md)** · **[☕ Kaffee ausgeben](https://ko-fi.com/burnersen)**
 
 <img src="docs/screenshot-de.png" alt="TunnelSwitch mit einem verbundenen Server: die Adresse für den Browser, die Adresse, die Webseiten sehen, und sein Remotedesktop" width="760">
 
@@ -30,6 +30,7 @@ Ein kleines Windows-Programm, das einen SSH-Tunnel zu einem Server deiner Wahl �
 - **Remotedesktop ohne offenen Port:** der Remotedesktop, eine Webseite oder ein anderer Dienst des Servers, nur auf deinem PC.
 - **Ein Benutzer auf dem Server, der nur tunneln darf**, beim ersten Anmelden für dich angelegt. Oder eine vorhandene Anmeldung, auch root. Oder du fügst die Befehle selbst ein.
 - **Verbindet von selbst neu** nach Standby, WLAN-Wechsel oder Neustart des Servers.
+- **Updates per Klick,** vor dem Tausch geprüft, die vorherige Version bleibt als Sicherung da.
 - **Deutsch und Englisch.**
 
 ## 💻 Voraussetzungen

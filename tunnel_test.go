@@ -99,7 +99,7 @@ func TestOffRefusesInsteadOfGoingDirect(t *testing.T) {
 			t.Errorf("%s: SOCKS answered", when)
 		}
 	}
-	a.startAll()
+	a.startAll(nil)
 	refuses("never connected", e.ProxyPort)
 	if err := a.connect(e.ID, false); err != nil {
 		t.Fatal(err)

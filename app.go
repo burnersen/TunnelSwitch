@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"log/slog"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
@@ -506,11 +507,21 @@ func (a *app) removeServer(id string) error {
 	return nil
 }
 
+// activeTunnels are the servers whose tunnel is on or on the way.
+func (a *app) activeTunnels() (ids []string) {
+	for _, s := range a.store.get().Servers {
+		if active(a.tunnel(s.ID).view().State) {
+			ids = append(ids, s.ID)
+		}
+	}
+	return ids
+}
+
 // startAll connects what is marked "connect at start". The addresses of the
 // others are there too, and refuse.
-func (a *app) startAll() {
+func (a *app) startAll(again []string) {
 	for _, s := range a.store.get().Servers {
-		if !s.ConnectOnStart {
+		if !s.ConnectOnStart && !slices.Contains(again, s.ID) {
 			a.reserve(s)
 			continue
 		}
