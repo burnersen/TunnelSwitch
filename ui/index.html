@@ -1,0 +1,31 @@
+<!doctype html>
+<!-- TunnelSwitch (https://github.com/burnersen/TunnelSwitch)
+     Copyright (C) 2026 burnersen
+     SPDX-License-Identifier: GPL-3.0-only -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TunnelSwitch</title>
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+<script src="i18n.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><img src="icon.png" width="34" height="34" alt=""><span class="brand-name">TunnelSwitch</span></div>
+  <div class="actions">
+    <button class="tool accent" id="add" data-t="Add server"></button>
+    <button class="tool" id="help" data-t="Help"></button>
+    <button class="tool" id="settings" data-t="Settings"></button>
+    <button class="tool" id="quit" data-t="Quit"></button>
+  </div>
+</header>
+<main class="content">
+  <div id="offline" class="error-box" role="alert" hidden></div>
+  <div id="tunnels" class="tunnels"></div>
+</main>
+<div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>

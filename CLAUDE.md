@@ -1,0 +1,62 @@
+# Instructions for AI in this project
+
+Applies to every AI working here (`AGENTS.md` points here). This file is public: only write what anyone may read. Private notes go to `_notes/` (not committed).
+
+## Basis
+
+- This project follows the **dev-starterkit** (`burnersen/dev-starterkit`, private). Kit version when created: **3.10**, template `go-tray`. Before larger work, fetch the kit, read `00-INDEX.md` and only the guides the task needs (`03` to `09`). If the kit is newer than the version above, say in one sentence what changed according to the newest entries at the top of `CHANGELOG.md`.
+- **Language**: everything written into this repo is English (code, comments, commits, README, docs, release notes). The chat with the user is German, casual, without dashes. The language of the program's user interface is in the profile below; for new user-facing text ask the user if it is not decided yet (`09-docs.md`, D1).
+- First say how you understood the task, wait for an okay on anything larger.
+- When something does not work or is not advisable, do not stop at "not possible": name two or three ways that would work instead and which one you would take (`01-workflow.md`, A14).
+- Commands the user runs: one complete block to copy, with a backup first and the command to undo (`01-workflow.md`).
+
+## Profile
+
+| | |
+|---|---|
+| Purpose | Switch an SSH tunnel to any server on and off; an address for the browser (SOCKS5 and HTTP) sends it out from the server, services of the server (Remote Desktop) come to the PC |
+| Visibility | public |
+| Language of code, comments, commits, docs | English |
+| Language of the user interface | German and English (switchable) |
+| Platforms | Windows 10 and 11, x64 and ARM64 (tray icon, the page opens in the browser) |
+| License | GPL-3.0-only |
+
+## Commands
+
+```
+gofmt -l .                      # must stay empty
+go vet ./... && GOOS=windows go vet ./... && GOOS=windows GOARCH=arm64 go vet ./...
+go test -race -count=1 ./...    # everything but the Windows calls runs under Linux too
+sudo env TUNNELSWITCH_TEST_SSHD=1 go test -run TestRealServer -v .   # real OpenSSH: makes users, changes sshd (CI or container only)
+TUNNELSWITCH_TEST_BROWSERS=1 go test -run TestRealBrowsers -v .      # opens the installed browsers through a tunnel
+GOOS=windows go build -ldflags "-H windowsgui" -o TunnelSwitch.exe .
+TUNNELSWITCH_HOME=/tmp/ts go run .   # under Linux: no icon, prints the address of the page
+```
+
+The CI runs all of it, on Windows with Chrome, Edge and Firefox and `-smoketest` (icon, DPAPI, log). Release: write `.github/release-notes/1.2.3.md`, then push the tag `v1.2.3` or start "Release > Run workflow" (`07-build-and-release.md`); a version with a suffix becomes a pre-release.
+
+## Structure
+
+See the list in the head comment of `main.go`. What is not obvious:
+
+- `os.Exit` is only in `main()`, errors are shown only in `finish()`, all paths come from `paths.go`. `app.go` is what the program can do; page (`page.go`) and icon (`tray_windows.go`) only call it. Everything that needs Windows has a stand-in (`tray_other.go`, `os_other.go`), so the whole program can be tried under Linux.
+- Decided with the user: one address `127.0.0.1:PORT` for SOCKS5 and HTTP without a password (Chrome cannot do passwords with SOCKS5); any browser, any server, nothing built in; the tunnel user is recommended, an existing login (root too) is a choice per server.
+- **The address keeps its port and stays open while the program runs.** With the tunnel off it refuses with an explanation; it never goes out directly.
+- **No password before the server's key was checked, no second try after a refused sign-in** (`errAuth`): fail2ban would lock the user out. Typed passwords stay in memory until disconnect; saved ones are sealed (`secret_windows.go`) and never go to the page.
+- `setup.go`: the scripts run as root on somebody's server. They may run again, touch only the user `tunnelswitch` with the home `/var/lib/tunnelswitch`, and leave other keys in it alone (a second PC). If the new key does not work, the setup is undone. A change needs `TestRealServer`.
+- Texts: English source in Go (`userError`, `T`) and in the page, German in `ui/i18n.js` for both. A test finds texts without a German line.
+- Patterns of the page's server have no method (`page.go`): `GET /` and `/api/...` conflict in Go's ServeMux and panic at the start.
+- The house style in `ui/style.css` is the kit's, own rules stand below it. `docs/screenshot-*.png` show made up servers only.
+
+## Open
+
+- The security guard of the kit (`templates/shared/guard`) comes with the first release that is no preview: it publishes by itself and needs a latest release.
+- Idea of the user's thread, not decided: phones in the home network share the tunnel (then with a password).
+
+## Before every commit
+
+Go through the checklists of `03` to `09` in the kit, at least: gofmt empty, vet and tests green, no new `_ =` without a comment, no secrets and private paths, README and release notes updated when something changes for users. Then `bash <kit>/tools/check-project.sh .`
+
+## The kit learns along
+
+If something comes up that helps other projects too (a bug that can come back, a good solution, a library with a good or bad result, a build trick, a better rule), add it to the kit right away, without asking, and tell the user afterwards in one sentence what went in. Append only, never reload whole files: `21-kit-learns.md` of the kit.
