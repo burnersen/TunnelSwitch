@@ -1,6 +1,6 @@
 {
   "name": {
-    "message": "TunnelSwitch für Firefox"
+    "message": "TunnelSwitch"
   },
   "description": {
     "message": "Ein Klick schickt Firefox durch TunnelSwitch, der nächste stellt es zurück. Sonst nichts."
@@ -21,7 +21,7 @@
     "message": "Strg+Umschalt+A drücken, dann öffnen sich die Add-ons."
   },
   "private2": {
-    "message": "„TunnelSwitch für Firefox“ anklicken."
+    "message": "„TunnelSwitch“ anklicken."
   },
   "private3": {
     "message": "Bei „In privaten Fenstern ausführen“ auf „Erlauben“ stellen."

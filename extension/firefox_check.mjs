@@ -32,6 +32,7 @@ for (const [typed, want] of [["127.0.0.1:1080", "127.0.0.1:1080"], [" localhost:
 }
 const texts = (l) => JSON.parse(fs.readFileSync(path.join(src, "_locales", l, "messages.json"), "utf8"));
 assert.deepEqual(Object.keys(texts("de")), Object.keys(texts("en")));
+for (const l of ["en", "de"]) assert.doesNotMatch(texts(l).name.message, /firefox|mozilla/i, "Mozilla signs no such name");
 const used = ["manifest.json", "options.html", "options.js", "background.js"].map((f) => fs.readFileSync(path.join(src, f), "utf8")).join("\n");
 for (const name of Object.keys(texts("en"))) assert.ok(used.includes(name), `the text ${name} is not used`);
 for (const [, name] of used.matchAll(/data-text="(\w+)"|__MSG_(\w+)__/g)) if (name) assert.ok(texts("en")[name], `no text ${name}`);
