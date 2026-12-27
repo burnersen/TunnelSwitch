@@ -24,6 +24,7 @@ Ein kleines Windows-Programm, das einen SSH-Tunnel zu einem Server deiner Wahl �
 
 - **Jeder Server, den du per SSH erreichst**, auch mehrere gleichzeitig, jeder mit eigenem Schalter.
 - **Jeder Browser:** ein Fenster mit eigenen Logins per Klick (Chrome, Edge, Firefox, Brave, Vivaldi und andere), oder du trägst die Adresse `127.0.0.1:1080` in den Browser oder das Programm deiner Wahl ein. SOCKS5 und HTTP, ohne Passwort.
+- **Dein normaler Firefox:** eine [kleine Erweiterung](extension/src) stellt ihn mit einem Klick auf den Server um und wieder zurück. Sie darf nur die Proxy-Einstellung ändern, sonst nichts: kein Zugriff auf Seiten, keine Daten.
 - **Alles andere bleibt, wie es ist:** Nur was die Adresse benutzt, geht durch den Tunnel.
 - **Nichts geht daran vorbei:** Ist der Tunnel aus, lehnt die Adresse ab, statt direkt rauszugehen.
 - **Remotedesktop ohne offenen Port:** der Remotedesktop, eine Webseite oder ein anderer Dienst des Servers, nur auf deinem PC.

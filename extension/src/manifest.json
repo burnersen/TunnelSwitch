@@ -1,0 +1,41 @@
+{
+  "manifest_version": 3,
+  "name": "__MSG_name__",
+  "short_name": "TunnelSwitch",
+  "description": "__MSG_description__",
+  "version": "1.0.0",
+  "default_locale": "en",
+  "homepage_url": "https://github.com/burnersen/TunnelSwitch",
+  "icons": {
+    "48": "icons/on-48.png",
+    "128": "icons/on-128.png"
+  },
+  "action": {
+    "default_area": "navbar",
+    "default_title": "__MSG_off__",
+    "default_icon": {
+      "16": "icons/off-16.png",
+      "32": "icons/off-32.png"
+    }
+  },
+  "background": {
+    "scripts": ["background.js"]
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "permissions": ["proxy", "storage"],
+  "content_security_policy": {
+    "extension_pages": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'"
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "{b1d5f0a6-3c57-4e0e-9a1b-6d2f84c7e935}",
+      "strict_min_version": "142.0",
+      "data_collection_permissions": {
+        "required": ["none"]
+      }
+    }
+  }
+}

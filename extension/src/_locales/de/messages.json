@@ -1,0 +1,53 @@
+{
+  "name": {
+    "message": "TunnelSwitch für Firefox"
+  },
+  "description": {
+    "message": "Ein Klick schickt Firefox durch TunnelSwitch, der nächste stellt es zurück. Sonst nichts."
+  },
+  "on": {
+    "message": "Über den Server. Klick: wieder normal."
+  },
+  "off": {
+    "message": "Normal, ohne Server. Klick: durch TunnelSwitch."
+  },
+  "how": {
+    "message": "Ein Klick auf das TunnelSwitch-Symbol oben in Firefox schickt Firefox über deinen Server. Der nächste Klick stellt es zurück. Grüner Punkt heißt: über den Server."
+  },
+  "privateTitle": {
+    "message": "Eine Erlaubnis fehlt noch:"
+  },
+  "private1": {
+    "message": "Strg+Umschalt+A drücken, dann öffnen sich die Add-ons."
+  },
+  "private2": {
+    "message": "„TunnelSwitch für Firefox“ anklicken."
+  },
+  "private3": {
+    "message": "Bei „In privaten Fenstern ausführen“ auf „Erlauben“ stellen."
+  },
+  "privateWhy": {
+    "message": "Firefox verlangt das, weil der Schalter für alle Fenster gilt, auch für private."
+  },
+  "other": {
+    "message": "Gerade bestimmt eine andere Erweiterung über den Proxy, zum Beispiel FoxyProxy. Schalte sie aus oder entferne sie."
+  },
+  "address": {
+    "message": "Adresse für den Browser"
+  },
+  "addressHint": {
+    "message": "Sie steht in TunnelSwitch bei deinem Server, normalerweise 127.0.0.1:1080."
+  },
+  "save": {
+    "message": "Speichern"
+  },
+  "saved": {
+    "message": "Gespeichert."
+  },
+  "wrong": {
+    "message": "Das ist keine Adresse von TunnelSwitch. Beispiel: 127.0.0.1:1080"
+  },
+  "noInternet": {
+    "message": "Kein Internet mit grünem Punkt? Dann ist TunnelSwitch nicht verbunden. Verbinde es dort, oder klick auf das Symbol, um ohne Server weiterzumachen."
+  }
+}
