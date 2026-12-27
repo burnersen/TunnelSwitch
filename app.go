@@ -7,6 +7,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -297,6 +298,7 @@ type loginRequest struct {
 	Way      string     `json:"way"`
 	Login    typedLogin `json:"login"`
 	Remember bool       `json:"remember"` // save the password
+	Others   string     `json:"others"`   // othersRemove, othersKeep; "" asks
 }
 
 // addServer makes a new entry. Nothing is saved unless the server took the
@@ -395,12 +397,12 @@ func (a *app) giveLogin(ctx context.Context, s *server, req loginRequest) (scrip
 		if err != nil {
 			return "", err
 		}
-		if err := setupTunnelUser(ctx, *s, admin, private, public); err != nil {
+		if err := setupTunnelUser(ctx, *s, a.origin(), cmp.Or(req.Others, othersAsk), admin, private, public); err != nil {
 			return "", err
 		}
 		s.AdminUser = admin.User
 	case wayPaste:
-		filled, err := fillScript(setupScript, public, s.ID)
+		filled, err := fillSetup(public, s.ID, a.origin(), othersKeep) // pasted, so nobody can be asked
 		if err != nil {
 			return "", err
 		}
@@ -617,12 +619,9 @@ func (a *app) openForward(id string, index int) error {
 	if index < 0 || index >= len(s.Forwards) {
 		return userError(nil, "This service is no longer in the list", "Load the page again.")
 	}
-	f := s.Forwards[index]
-	switch f.Kind {
-	case kindRDP:
+	// A web page is opened by the page itself, in the browser it is in.
+	if f := s.Forwards[index]; f.Kind == kindRDP {
 		return startRemoteDesktop(fmt.Sprintf("127.0.0.1:%d", f.Port))
-	case kindWeb:
-		return openURL(fmt.Sprintf("http://127.0.0.1:%d/", f.Port))
 	}
 	return userError(nil, "There is no program for this service", "Use its address in the program you need it for.")
 }

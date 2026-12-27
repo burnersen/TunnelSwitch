@@ -33,6 +33,8 @@ The tunnel user only works from here: `/var/lib/tunnelswitch` belongs to root, i
 - **The switch** connects and disconnects. The same servers are in the menu of the icon (right click). The dot at the icon says how things are: green connected, orange connecting, red something needs you.
 - **Open browser through the tunnel** opens a window with a profile of its own, one per server and browser. Its logins and cookies stay there and your normal browser stays as it is. Browser add-ons have to be installed there once.
 - **Address for the browser:** type it into any browser or program yourself, **Enter the address** shows how. The port stays the same, so once is enough. When the tunnel is off, the address answers with a page that says so; nothing goes out by the direct way.
+- **The menu of the icon** (right click) does the daily work without the page: switch a server on or off, copy the address for the browser, copy the address of the page with the switches.
+- **The page with the switches in the browser you like:** at the first start TunnelSwitch asks whether it may use the standard browser. If you say No, the address is copied: paste it into your browser and make a bookmark, `http://127.0.0.1:8791/`. The bookmark stays valid, also after a restart and an update. Every other browser needs the copied address once, too. The page is there while TunnelSwitch runs.
 - **Web pages now see** shows the address of the server as the internet sees it.
 - **Add service:** Remote Desktop, a web page or any other port of the server on this computer. `127.0.0.1:3389` as the target is the Remote Desktop of the server itself; `192.168.1.20:80` would be another device in its network.
 - **Terminal** opens a console window with SSH on the server, with the login you signed in with. It asks for the password itself.
@@ -46,6 +48,8 @@ If the connection breaks, TunnelSwitch tries again after 1, 2, 5, 10 and 30 seco
 |---|---|---|
 | Language | like Windows | German or English |
 | Start with Windows | off | starts for your account, without admin rights, and does not open the page |
+| Browser for this page | asked at the first start | the standard browser, one of those installed, or none: then you open the page with your bookmark, and a click on the icon copies its address |
+| Open this page when TunnelSwitch starts | on | off: TunnelSwitch starts quietly, only its icon appears |
 | Show a message when a tunnel connects or is lost | on | the notifications of the icon |
 | Show which address web pages see | on | asks checkip.amazonaws.com, or api.ipify.org, through the tunnel |
 
@@ -79,8 +83,19 @@ Exit codes: `0` everything fine, `1` something failed (the message says what to 
 - The server's key is checked before any password is sent.
 - Saved passwords and keys are sealed by Windows (DPAPI) for your account. The page never gets them back.
 - The address for the browser and the services listen on `127.0.0.1` only: other devices cannot use them. Every program on your PC can, that is how proxies without a password work.
-- The page of TunnelSwitch only opens for the tab the program started; other web pages cannot reach it.
+- The page of TunnelSwitch only opens in browsers that got its address from the program once; other web pages cannot reach it. Do not pass the copied address on: whoever sits at your PC could switch with it.
 - No telemetry, no update check, no account.
+
+## Passwords and keys: what you have to keep
+
+Only the login of your server (root, or a user with sudo), best in a password manager. Everything else TunnelSwitch can make anew:
+
+- **The tunnel user has no password.** TunnelSwitch makes a key, saves it encrypted and uses it by itself. You never see it.
+- **The exe deleted or replaced:** nothing is lost, the files are in the folders above.
+- **The files are gone, a new PC, Windows installed anew:** add the server again and sign in once as root or with sudo. It gets a new key.
+- **Old access keys on the server:** TunnelSwitch recognises the ones it made. The lost one of the same PC goes by itself. If there are others, it names the computer and the date and asks before it changes anything: delete them, or keep them for a second PC. Keys you put in by hand are never touched.
+- **Several PCs** may use the tunnel, each with a key of its own, also at the same time. **Sign out other computers** at a server leaves only the PC you are at.
+- *Remove* with the tick for the tunnel user takes the key of this PC away, and the user too when no other key is left.
 
 ## When something does not work
 

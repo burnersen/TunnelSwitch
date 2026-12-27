@@ -11,6 +11,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -111,7 +112,7 @@ func TestRealServer(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		s, _, err := a.addServer(ctx, "real", p.Host, p.Port, p.Key, loginRequest{Way: wayTunnelUser, Login: l})
+		s, _, err := a.addServer(ctx, "real", p.Host, p.Port, p.Key, loginRequest{Way: wayTunnelUser, Login: l, Others: othersKeep})
 		return s, err
 	}
 	use := func(t *testing.T, a *app, s server) {
@@ -180,6 +181,100 @@ func TestRealServer(t *testing.T) {
 		if _, err := os.Stat("/var/lib/tunnelswitch"); err == nil {
 			t.Error("its folder is still there")
 		}
+	})
+
+	// The files of TunnelSwitch are gone and the server is added again: the
+	// old key goes, those of other places and other entries stay.
+	t.Run("a second setup clears up", func(t *testing.T) {
+		port := realSSHD(t, rootLine)
+		file := "/var/lib/tunnelswitch/.ssh/authorized_keys"
+		a, other := testApp(t), testApp(t)
+		elsewhere, err := add(other, port, admin)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lost, err := add(a, port, admin)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// One of 0.1.0-beta.1, without a place, and one somebody put in by hand.
+		sh(t, "printf 'restrict,port-forwarding ssh-ed25519 AAAA tunnelswitch-0123456789ab\nssh-ed25519 BBBB me@home\n' >> "+file)
+		if err := a.removeServer(lost.ID); err != nil {
+			t.Fatal(err)
+		}
+		first, err := add(a, port, root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		twice, err := add(a, port, admin) // the same server a second time
+		if err != nil {
+			t.Fatal(err)
+		}
+		keys := sh(t, "cat "+file)
+		if strings.Contains(keys, markOf(lost.ID)) {
+			t.Error("the lost key is still there")
+		}
+		for _, want := range []string{markOf(elsewhere.ID), markOf(first.ID), markOf(twice.ID), "tunnelswitch-0123456789ab", "me@home"} {
+			if strings.Count(keys, want) != 1 {
+				t.Errorf("%s: %d times\n%s", want, strings.Count(keys, want), keys)
+			}
+		}
+		use(t, other, elsewhere)
+		use(t, a, first)
+		use(t, a, twice)
+		a.closeAll()
+		other.closeAll()
+		sh(t, "pkill -u tunnelswitch; sleep 0.5; userdel tunnelswitch && rm -rf /var/lib/tunnelswitch")
+	})
+
+	// The user is asked about the keys of other computers before anything
+	// changes, and "delete" leaves only this one.
+	t.Run("other computers have access", func(t *testing.T) {
+		port := realSSHD(t, rootLine)
+		file := "/var/lib/tunnelswitch/.ssh/authorized_keys"
+		a, other := testApp(t), testApp(t)
+		old, err := add(other, port, admin)
+		if err != nil {
+			t.Fatal(err)
+		}
+		use(t, other, old)
+		sh(t, "printf 'restrict,port-forwarding ssh-ed25519 AAAA tunnelswitch-0123456789ab\nssh-ed25519 BBBB me@home\n' >> "+file)
+		before := sh(t, "cat "+file)
+
+		ask := func(others string) (server, error) {
+			s, _, err := a.addServer(ctx, "real", old.Host, old.Port, old.HostKey, loginRequest{Way: wayTunnelUser, Login: admin, Others: others})
+			return s, err
+		}
+		_, err = ask("")
+		var question *othersError
+		if !errors.As(err, &question) {
+			t.Fatal("not asked:", err)
+		}
+		host, _ := os.Hostname()
+		if l := question.list; len(l) != 2 || l[0].Date != time.Now().Format("2006-01-02") || !strings.Contains(labelOf(host, time.Now()), l[0].Computer) || l[0].Computer == "" || l[1] != (otherKey{}) {
+			t.Errorf("%+v", l)
+		}
+		if after := sh(t, "cat "+file); after != before || len(a.store.get().Servers) != 0 {
+			t.Error("the question changed something:\n" + after)
+		}
+
+		mine, err := ask(othersRemove)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if keys := sh(t, "cat "+file); strings.Count(keys, "tunnelswitch-") != 1 || !strings.Contains(keys, markOf(mine.ID)) || !strings.Contains(keys, "me@home") {
+			t.Error(keys)
+		}
+		use(t, a, mine)
+		if v := waitState(t, other, old.ID, stateError); !errors.Is(v.Err, errAuth) {
+			t.Errorf("the other computer: %v", v.Err)
+		}
+		// Asked no more when only the own one is there.
+		if _, err := a.changeLogin(ctx, mine.ID, loginRequest{Way: wayTunnelUser, Login: root}); err != nil {
+			t.Error(err)
+		}
+		a.closeAll()
+		sh(t, "pkill -u tunnelswitch; sleep 0.5; userdel tunnelswitch && rm -rf /var/lib/tunnelswitch")
 	})
 
 	t.Run("no right to set up", func(t *testing.T) {

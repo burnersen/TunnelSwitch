@@ -33,6 +33,8 @@ Gut zu wissen: Downloads durch den Tunnel gehen erst zum Server und dann über d
 - **Der Schalter** verbindet und trennt. Dieselben Server stehen im Menü des Symbols (Rechtsklick). Der Punkt am Symbol zeigt, wie es steht: grün verbunden, orange verbindet, rot da musst du ran.
 - **Browser durch den Tunnel öffnen** öffnet ein Fenster mit eigenem Profil, eins pro Server und Browser. Logins und Cookies bleiben dort, dein normaler Browser bleibt, wie er ist. Erweiterungen musst du dort einmal installieren.
 - **Adresse für den Browser:** Du kannst sie in jeden Browser oder jedes Programm selbst eintragen, **Adresse eintragen** zeigt wie. Der Port bleibt gleich, einmal reicht also. Ist der Tunnel aus, antwortet die Adresse mit einer Seite, die das sagt. Es geht nichts auf direktem Weg raus.
+- **Das Menü am Symbol** (Rechtsklick) reicht für jeden Tag, ganz ohne die Seite: Server ein- und ausschalten, die Adresse für den Browser kopieren, die Adresse der Seite mit den Schaltern kopieren.
+- **Die Seite mit den Schaltern im Browser deiner Wahl:** Beim ersten Start fragt TunnelSwitch, ob es den Standardbrowser nehmen darf. Bei Nein wird die Adresse kopiert: Füge sie in deinen Browser ein und setz ein Lesezeichen, `http://127.0.0.1:8791/`. Das Lesezeichen gilt weiter, auch nach einem Neustart und einem Update. Jeder andere Browser braucht die kopierte Adresse auch einmal. Die Seite ist da, solange TunnelSwitch läuft.
 - **Webseiten sehen jetzt** zeigt die IP des Servers, wie das Internet sie sieht.
 - **Dienst hinzufügen:** Remotedesktop, eine Webseite oder ein anderer Port des Servers auf diesem Computer. `127.0.0.1:3389` als Ziel ist der Remotedesktop des Servers selbst, `192.168.1.20:80` wäre ein anderes Gerät in seinem Netz.
 - **Terminal** öffnet ein Konsolenfenster mit SSH auf dem Server, mit der Anmeldung, die du benutzt hast. Nach dem Passwort fragt es selbst.
@@ -46,6 +48,8 @@ Bricht die Verbindung ab, versucht es TunnelSwitch nach 1, 2, 5, 10 und 30 Sekun
 |---|---|---|
 | Sprache | wie Windows | Deutsch oder Englisch |
 | Mit Windows starten | aus | startet für dein Konto, ohne Adminrechte, und öffnet die Seite nicht |
+| Browser für diese Seite | fragt beim ersten Start | der Standardbrowser, einer der installierten oder keiner: Dann öffnest du die Seite per Lesezeichen, und ein Klick auf das Symbol kopiert ihre Adresse |
+| Diese Seite beim Start von TunnelSwitch öffnen | an | aus: TunnelSwitch startet still, nur das Symbol erscheint |
 | Melden, wenn ein Tunnel verbunden ist oder abbricht | an | die Meldungen des Symbols |
 | Zeigen, welche Adresse Webseiten sehen | an | fragt durch den Tunnel checkip.amazonaws.com oder api.ipify.org |
 
@@ -68,8 +72,19 @@ Pro Server unter **Bearbeiten**: Name, SSH-Port, Port der Adresse für den Brows
 - Der Schlüssel des Servers wird geprüft, bevor ein Passwort rausgeht.
 - Gespeicherte Passwörter und Schlüssel versiegelt Windows (DPAPI) für dein Konto. Die Seite bekommt sie nie zurück.
 - Die Adresse für den Browser und die Dienste hören nur auf `127.0.0.1`: Andere Geräte kommen nicht dran. Jedes Programm auf deinem PC schon, so ist das bei einem Proxy ohne Passwort.
-- Die Seite von TunnelSwitch geht nur in dem Tab auf, den das Programm gestartet hat. Andere Webseiten kommen nicht dran.
+- Die Seite von TunnelSwitch geht nur in Browsern auf, die ihre Adresse einmal vom Programm bekommen haben. Andere Webseiten kommen nicht dran. Gib die kopierte Adresse nicht weiter: Wer an deinem PC sitzt, könnte damit schalten.
 - Keine Telemetrie, keine Update-Abfrage, kein Konto.
+
+## Passwörter und Schlüssel: was du aufheben musst
+
+Nur die Anmeldung deines Servers (root oder ein Benutzer mit sudo), am besten in einem Passwortmanager. Alles andere kann TunnelSwitch neu machen:
+
+- **Der Tunnel-Benutzer hat kein Passwort.** TunnelSwitch erzeugt einen Schlüssel, speichert ihn verschlüsselt und benutzt ihn von selbst. Du siehst ihn nie.
+- **EXE gelöscht oder ersetzt:** Es geht nichts verloren, die Dateien liegen in den Ordnern oben.
+- **Dateien weg, neuer PC oder Windows neu installiert:** Füge den Server wieder hinzu und melde dich einmal als root oder mit sudo an. Er bekommt einen neuen Schlüssel.
+- **Alte Zugänge auf dem Server:** TunnelSwitch erkennt die, die es selbst angelegt hat. Der verlorene vom selben PC verschwindet von selbst. Gibt es noch andere, nennt es dir PC und Datum und fragt, bevor es etwas ändert: löschen, oder für einen zweiten PC behalten. Schlüssel, die du von Hand eingetragen hast, bleiben immer.
+- **Mehrere PCs** können den Tunnel benutzen, jeder mit eigenem Zugang, auch gleichzeitig. **Andere PCs abmelden** beim Server lässt nur den PC übrig, an dem du gerade sitzt.
+- *Entfernen* mit dem Haken für den Tunnel-Benutzer löscht den Zugang dieses PCs, und den Benutzer gleich mit, wenn kein anderer mehr da ist.
 
 ## Wenn etwas nicht klappt
 

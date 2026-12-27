@@ -187,6 +187,9 @@ func explainHandshake(err error, addr string, l login) error {
 		if l.Signer == nil && !strings.Contains(text, " password") && !strings.Contains(text, "keyboard-interactive") {
 			return userError(err, "The server does not accept a password from %s", "Use a key file, or another user who may use sudo.", l.User)
 		}
+		if l.Signer != nil && l.Password == "" && l.User == tunnelUserName {
+			return userError(err, "This computer has no access to the server any more", "Another computer signed it out, or the server was set up anew. Click \"Change login\" to give it a new access key.")
+		}
 		if l.Signer != nil && l.Password == "" {
 			return userError(err, "The server does not accept the key of %s", "The key must be in the file authorized_keys of this user on the server.", l.User)
 		}

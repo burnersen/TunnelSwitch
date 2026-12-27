@@ -151,7 +151,7 @@ func run(args []string, stdout, stderr io.Writer) (code int) {
 	out.tr = translatorFor(st.get().Language)
 	a := newApp(logger, paths, st)
 	defer a.closeAll()
-	err = runTray(trayOptions{app: a, smoke: opts.smoke, openPage: !opts.autostart && !opts.smoke, warning: warning})
+	err = runTray(trayOptions{app: a, smoke: opts.smoke, openPage: !opts.autostart && !opts.smoke && st.get().pageAtStart(), warning: warning})
 	return finish(out, logger, paths.LogFile, err)
 }
 

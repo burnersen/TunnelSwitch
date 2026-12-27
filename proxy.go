@@ -280,7 +280,7 @@ func (p *proxy) handler() http.Handler {
 		default:
 			// Somebody typed the address into the address bar.
 			tr := p.tr()
-			p.page(w, http.StatusOK, tr.T("This address belongs into the proxy settings"),
+			writePage(w, http.StatusOK, tr.T("This address belongs into the proxy settings"),
 				tr.T("Do not open it like a web page: enter it in the settings of your browser or program. How that works is on the page of TunnelSwitch."))
 		}
 	})
@@ -319,15 +319,16 @@ func (p *proxy) connect(w http.ResponseWriter, r *http.Request) {
 func (p *proxy) refuse(w http.ResponseWriter, err error) {
 	tr := p.tr()
 	if errors.Is(err, errTunnelOff) {
-		p.page(w, http.StatusServiceUnavailable, sprintf(tr.T("The tunnel to %s is off"), p.name()),
+		writePage(w, http.StatusServiceUnavailable, sprintf(tr.T("The tunnel to %s is off"), p.name()),
 			tr.T("Nothing leaves this computer by the direct way instead. Connect in TunnelSwitch, or take the address out of the proxy settings again."))
 		return
 	}
-	p.page(w, http.StatusBadGateway, tr.T("The server cannot reach this page"),
+	writePage(w, http.StatusBadGateway, tr.T("The server cannot reach this page"),
 		tr.T("The tunnel works, but the page does not answer the server."))
 }
 
-func (p *proxy) page(w http.ResponseWriter, status int, title, text string) {
+// writePage is a page of its own with one message.
+func writePage(w http.ResponseWriter, status int, title, text string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)

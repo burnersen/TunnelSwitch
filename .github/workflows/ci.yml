@@ -118,10 +118,42 @@ jobs:
           foreach ($want in @('msg="tray icon added"', 'msg="smoke checks ok"', 'msg="smoke test finished"', 'msg=done')) {
             if (-not $log.Contains($want)) { Write-Host "::error::the log lacks $want"; exit 1 }
           }
+          $clip = Get-Clipboard -Raw
+          if ($clip -ne "TunnelSwitch 127.0.0.1:1080 $([char]0xE4)$([char]0xF6)$([char]0xFC)") { Write-Host "::error::the clipboard holds '$clip'"; exit 1 }
           # A damaged list must not keep it from starting; the file is kept.
           Set-Content -Path (Join-Path $env:TUNNELSWITCH_HOME 'TunnelSwitch.json') -Value '{ broken'
           if ((Start-App @('-smoketest')) -ne 0) { Write-Host "::error::smoke test with a damaged list failed"; exit 1 }
           if (-not (Get-ChildItem $env:TUNNELSWITCH_HOME -Filter '*.broken-*')) { Write-Host "::error::the damaged list was not kept"; exit 1 }
+          exit 0
+      # What a user sees first: the question where the page should open. No
+      # means: nothing opens, the address is in the clipboard and works.
+      - name: first start, page in a browser of one's own
+        shell: pwsh
+        run: |
+          $env:TUNNELSWITCH_HOME = Join-Path $env:RUNNER_TEMP "tunnelswitch-first"
+          Set-Clipboard -Value 'nothing yet'
+          $p = Start-Process -FilePath .\TunnelSwitch.exe -PassThru
+          try {
+            $shell = New-Object -ComObject WScript.Shell
+            foreach ($i in 1..50) { if ($shell.AppActivate('TunnelSwitch')) { break }; Start-Sleep -Milliseconds 200 }
+            Start-Sleep -Milliseconds 500
+            $shell.SendKeys('{RIGHT}{ENTER}')
+            foreach ($i in 1..50) { $link = Get-Clipboard -Raw; if ($link -like 'http*') { break }; Start-Sleep -Milliseconds 200 }
+            if ($link -notmatch '^http://127\.0\.0\.1:8791/\?t=[0-9a-f]{64}$') { Write-Host "::error::the clipboard holds '$link'"; exit 1 }
+            $answer = Invoke-WebRequest -Uri $link -SessionVariable browser
+            if ($answer.Content -notmatch 'app\.js') { Write-Host "::error::the copied address does not open the page"; exit 1 }
+          } finally { Stop-Process -Id $p.Id -Force; Get-Content (Join-Path $env:TUNNELSWITCH_HOME 'logs\tunnelswitch.log') | Write-Host }
+          $saved = Get-Content (Join-Path $env:TUNNELSWITCH_HOME 'TunnelSwitch.json') -Raw | ConvertFrom-Json
+          if ($saved.pageBrowser -ne 'own') { Write-Host "::error::the choice was not kept: $($saved.pageBrowser)"; exit 1 }
+          # Started again, the bookmark (the bare address) still works, and no question comes.
+          $p = Start-Process -FilePath .\TunnelSwitch.exe -PassThru
+          try {
+            Start-Sleep -Seconds 3
+            $answer = Invoke-WebRequest -Uri 'http://127.0.0.1:8791/' -WebSession $browser
+            if ($answer.Content -notmatch 'app\.js') { Write-Host "::error::the bookmark does not work after a restart"; exit 1 }
+            $p.Refresh()
+            if ($p.MainWindowHandle -ne 0) { Write-Host "::error::asked again"; exit 1 }
+          } finally { Stop-Process -Id $p.Id -Force }
           exit 0
       # A test build to try out, from the run's summary page. Not a release:
       # unsigned and without a version number.

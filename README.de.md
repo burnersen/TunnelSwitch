@@ -16,7 +16,7 @@ Ein kleines Windows-Programm, das einen SSH-Tunnel zu einem Server deiner Wahl �
 
 ## ⚡ In 30 Sekunden
 
-1. `TunnelSwitch.exe` herunterladen und starten. Die Seite geht im Browser auf, das Symbol sitzt unten rechts in der Taskleiste.
+1. `TunnelSwitch.exe` herunterladen und starten. Es fragt, in welchem Browser seine Seite aufgehen soll, das Symbol sitzt unten rechts in der Taskleiste.
 2. **Server hinzufügen**: Adresse eingeben, Fingerabdruck vergleichen, einmal anmelden.
 3. **Browser durch den Tunnel öffnen**. Webseiten sehen jetzt die Adresse deines Servers.
 

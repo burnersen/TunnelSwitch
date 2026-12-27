@@ -8,8 +8,10 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/pem"
+	"net"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -159,12 +161,63 @@ func TestSealing(t *testing.T) {
 
 func TestScriptTakesNothingForeign(t *testing.T) {
 	for _, key := range []string{"ssh-ed25519 AAAA\nrm -rf /", "ssh-ed25519 $(id)", `x "`} {
-		if _, err := fillScript(setupScript, key, "00ff"); err == nil {
+		if _, err := fillSetup(key, "00ff", origin{place: "aa", label: "on-PC-2026-12-27"}, othersAsk); err == nil {
 			t.Errorf("%q went into the script", key)
 		}
 	}
-	s, err := fillScript(setupScript, "ssh-ed25519 AAAA+/=", "00ff")
-	if err != nil || strings.Contains(s, "@KEY@") || !strings.Contains(s, "restrict,port-forwarding ssh-ed25519 AAAA+/= tunnelswitch-00ff") {
+	for _, bad := range []origin{{place: "a b", label: "on-PC-2026-12-27"}, {place: "aa"}, {place: "aa", label: "on-$(id)-2026-12-27"}, {place: "aa", label: "on-PC-2026-12-27", ids: []string{"x|y"}}} {
+		if _, err := fillSetup("ssh-ed25519 AAAA", "00ff", bad, othersAsk); err == nil {
+			t.Errorf("%v went into the script", bad)
+		}
+	}
+	if _, err := fillRemove(".*"); err == nil {
+		t.Error("a pattern went into the script")
+	}
+	if l := labelOf(`My PC; "x" $(id)`+strings.Repeat("y", 40), time.Now()); !reLabel.MatchString(l) || len(l) > 50 {
+		t.Error(l)
+	}
+	if _, err := fillSetup("ssh-ed25519 AAAA", "00ff", origin{place: "aa", label: "on-PC-2026-12-27"}, "x; id"); err == nil {
+		t.Error("a foreign answer went into the script")
+	}
+	s, err := fillSetup("ssh-ed25519 AAAA+/=", "00ff", origin{place: "aa", label: "on-PC-2026-12-27", ids: []string{"00ff", "11"}}, othersKeep)
+	if err != nil || regexp.MustCompile(`@[A-Z]+@`).MatchString(s) || !strings.Contains(s, "restrict,port-forwarding ssh-ed25519 AAAA+/= tunnelswitch-00ff on-PC-2026-12-27 from-aa") || !strings.Contains(s, "(none|tunnelswitch-11) (.* )?from-aa") {
 		t.Fatal(err, s)
+	}
+}
+
+// A file of 0.1.0-beta.1 has no openPage and goes on opening the page.
+func TestPageAtStart(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s.json")
+	if err := os.WriteFile(path, []byte(`{"version":1,"servers":[{"id":"0123456789ab"}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	st, warning, err := openStore(path, time.Now())
+	if err != nil || warning != nil {
+		t.Fatal(err, warning)
+	}
+	s := st.get()
+	if !s.pageAtStart() {
+		t.Error("an older file closes the page")
+	}
+	s.OpenPage = false
+	if s.pageAtStart() {
+		t.Error("opened although it is off")
+	}
+	s.Servers = nil
+	if !s.pageAtStart() {
+		t.Error("without a server there has to be a page")
+	}
+}
+
+// A port another program has is passed over.
+func TestFreePortPassesOverTaken(t *testing.T) {
+	l, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	taken := l.Addr().(*net.TCPAddr).Port
+	if p := freePort(nil, taken); p <= taken {
+		t.Errorf("%d although %d is taken", p, taken)
 	}
 }

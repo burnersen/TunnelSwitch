@@ -179,7 +179,8 @@ function card(s) {
   if (s.forwards.length) {
     body.append(el("div", {}, s.forwards.map((f, i) => el("div.service", {},
       el("div.service-name", {}, el("b", {}, f.name), el("div.hint", {}, `127.0.0.1:${f.port} → ${f.target}`)),
-      s.state === "on" && f.kind !== "other" && el("button.primary.small", { onclick: (e) => act(e.currentTarget, "forward", { id: s.id, index: i }) }, t("Open")),
+      s.state === "on" && f.kind === "web" && el("a.primary.small", { href: `http://127.0.0.1:${f.port}/`, target: "_blank", rel: "noreferrer" }, t("Open")),
+      s.state === "on" && f.kind === "rdp" && el("button.primary.small", { onclick: (e) => act(e.currentTarget, "forward", { id: s.id, index: i }) }, t("Open")),
       el("button.ghost.small", { onclick: () => copy("127.0.0.1:" + f.port) }, t("Copy"))))));
   }
 
@@ -193,6 +194,7 @@ function card(s) {
       el("button.link", { onclick: () => editServer(s) }, t("Edit")),
       el("button.link", { onclick: () => editServer(s, true) }, t("Add service")),
       el("button.link", { onclick: () => changeLogin(s) }, t("Change login")),
+      s.tunnelUser && el("button.link", { onclick: () => onlyHere(s) }, t("Sign out other computers")),
       el("button.link", { title: `ssh ${s.terminal}@${s.host}`, onclick: (e) => act(e.currentTarget, "terminal", { id: s.id }) }, t("Terminal")),
       el("button.link", { onclick: () => help(s) }, t("Enter the address")),
       el("button.link.danger-text", { onclick: () => removeServer(s) }, t("Remove"))));
@@ -355,13 +357,41 @@ function loginForm(content, box, close, user, buttonText, save) {
   show();
   form(content, box, close, [...choices, fields], buttonText, async () => {
     const key = file.files.length && way !== "paste" ? await file.files[0].text() : "";
-    const r = await save({ way, remember: keep.checked, login: { user: userInput.value, password: pw.value, key, passphrase: phrase.value } });
+    const login = { way, remember: keep.checked, login: { user: userInput.value, password: pw.value, key, passphrase: phrase.value } };
+    let r = await save(login);
+    if (r.others) {
+      const answer = await askOthers(r.others);
+      if (!answer) return;
+      r = await save({ ...login, others: answer });
+    }
     if (r.script) {
       showScript(content, close, r);
       return;
     }
     close();
     await act(null, "connect", { id: r.id });
+  });
+}
+
+// askOthers: the server has keys of TunnelSwitch already. Answers "remove",
+// "keep" or, closed without a choice, nothing.
+function askOthers(list) {
+  return new Promise((done) => {
+    let answer = "";
+    const d = dialog(t("The server already has access keys of TunnelSwitch"), (content, _box, close) => {
+      const choose = (what) => () => { answer = what; close(); };
+      content.replaceChildren(
+        el("ul", {}, list.map((k) => el("li", {}, k.computer
+          ? t("from the computer {name}, set up on {date}", { name: k.computer, date: new Date(k.date + "T12:00").toLocaleDateString(state.language) })
+          : t("from an earlier version, computer unknown")))),
+        el("p", {}, t("If you delete them, only this computer can use the tunnel from now on. Nothing else on the server is touched.")),
+        el("p.hint", {}, t("Keep them if you use TunnelSwitch on a second computer as well.")),
+        el("div.dialog-buttons", {},
+          el("button.ghost", { onclick: close }, t("Cancel")),
+          el("button.ghost", { onclick: choose("keep") }, t("Keep them")),
+          el("button.primary", { onclick: choose("remove"), autofocus: true }, t("Delete the old ones"))));
+    });
+    d.addEventListener("close", () => done(answer));
   });
 }
 
@@ -433,24 +463,49 @@ function editServer(s, withService) {
   });
 }
 
+// adminLogin is root or somebody with sudo, needed once and not saved.
+function adminLogin(s) {
+  const user = el("input", { type: "text", value: s.adminUser || "root", autocomplete: "off", spellcheck: false });
+  const pw = el("input", { type: "password", autocomplete: "off" });
+  const file = el("input", { type: "file" });
+  const phrase = el("input", { type: "password", autocomplete: "off" });
+  return {
+    node: el("div", {}, field(t("User"), user), field(t("Password"), pw),
+      field(t("Or a private key"), file), field(t("Passphrase of the key"), phrase, t("Only if it has one."))),
+    read: async () => ({ user: user.value, password: pw.value, key: file.files.length ? await file.files[0].text() : "", passphrase: phrase.value }),
+  };
+}
+
+// onlyHere gives this computer a new key and takes all others off the server.
+function onlyHere(s) {
+  dialog(t("Sign out other computers"), (content, box, close) => {
+    const login = adminLogin(s);
+    form(content, box, close, [
+      el("p", {}, t("After that only this computer can use the tunnel to {name}. All other access keys TunnelSwitch made on the server are deleted, and their connections end.", { name: s.name })),
+      el("p.hint", {}, t("For this, sign in once as root or with sudo. That login is not saved.")),
+      login.node,
+    ], t("Sign out"), async () => {
+      await call("server/login", { id: s.id, login: { way: "tunnelUser", others: "remove", login: await login.read() } });
+      close();
+      toast(t("Only this computer has access now."));
+      await act(null, "connect", { id: s.id });
+    });
+  });
+}
+
 function removeServer(s) {
   dialog(t("Remove {name}", { name: s.name }), (content, box, close) => {
     const clean = el("input", { type: "checkbox" });
-    const user = el("input", { type: "text", value: s.adminUser || "root", autocomplete: "off", spellcheck: false });
-    const pw = el("input", { type: "password", autocomplete: "off" });
-    const file = el("input", { type: "file" });
-    const phrase = el("input", { type: "password", autocomplete: "off" });
-    const login = el("div", { hidden: true }, field(t("User"), user), field(t("Password"), pw),
-      field(t("Or a private key"), file), field(t("Passphrase of the key"), phrase, t("Only if it has one.")));
-    clean.onchange = () => { login.hidden = !clean.checked; };
+    const login = adminLogin(s);
+    login.node.hidden = true;
+    clean.onchange = () => { login.node.hidden = !clean.checked; };
     form(content, box, close, [
       el("p", {}, t("The entry goes, with its saved login and the browser windows opened from here and their logins.")),
       s.tunnelUser && check(clean, t("Also remove the tunnel user from the server (needs root or sudo once more)")),
-      s.tunnelUser && login,
+      s.tunnelUser && login.node,
     ], t("Remove"), async () => {
       if (clean.checked) {
-        const key = file.files.length ? await file.files[0].text() : "";
-        await call("server/clean", { id: s.id, login: { user: user.value, password: pw.value, key, passphrase: phrase.value } });
+        await call("server/clean", { id: s.id, login: await login.read() });
       } else {
         await call("server/remove", { id: s.id });
       }
@@ -468,14 +523,25 @@ function settings() {
     const auto = el("input", { type: "checkbox", checked: now.autostart });
     const ip = el("input", { type: "checkbox", checked: now.checkIP });
     const notify = el("input", { type: "checkbox", checked: now.notify });
+    const page = el("input", { type: "checkbox", checked: now.openPage });
+    const choices = [["standard", t("Standard browser of Windows")], ...state.browsers.map((b) => [b.id, b.name]), ["own", t("None, I open it myself with a bookmark")]];
+    if (!choices.some(([v]) => v === now.browser)) choices.unshift([now.browser, now.browser]);
+    const browser = el("select", {}, choices.map(([v, label]) => el("option", { value: v, selected: v === now.browser }, label)));
+    const own = () => { page.disabled = browser.value === "own"; };
+    browser.addEventListener("change", own);
+    own();
     form(content, box, close, [
       field(t("Language"), lang),
+      field(t("Browser for this page"), browser),
+      el("p.hint", {}, t("Bookmark for this browser:"), " ", el("code.selectable", {}, location.origin + "/"), " ",
+        t("To use another one, right click the icon in the taskbar, copy the address of this page and paste it there once.")),
+      check(page, t("Open this page when TunnelSwitch starts")),
       check(auto, t("Start with Windows")),
       check(notify, t("Show a message when a tunnel connects or is lost")),
       check(ip, t("Show which address web pages see (asks checkip.amazonaws.com or api.ipify.org through the tunnel)")),
       el("p.hint.selectable", {}, `TunnelSwitch ${state.version} · ${t("Log")}: ${state.logFile}`),
     ], t("Save"), async () => {
-      await call("settings", { language: lang.value, autostart: auto.checked, checkIP: ip.checked, notify: notify.checked });
+      await call("settings", { language: lang.value, autostart: auto.checked, checkIP: ip.checked, notify: notify.checked, openPage: page.checked, browser: browser.value });
       close();
       await refresh();
     });

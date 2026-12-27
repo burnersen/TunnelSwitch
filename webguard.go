@@ -13,11 +13,12 @@ package main
 //   - Host header: 127.0.0.1:<port> or localhost:<port>. A foreign web page
 //     can make its own name point at 127.0.0.1 (DNS rebinding); its requests
 //     then still carry the foreign name and are refused.
-//   - Key: 32 random bytes, new on every start. The browser gets it once in
-//     the address the program opens (?t=...); the guard turns it into a
-//     cookie and sends the browser on to the bare address, so the key does
-//     not stay in the address bar. Page, API and events then carry the
-//     cookie by themselves. The cookie name holds the port: cookies do not
+//   - Key: 32 random bytes. Unlike in the kit it stays the same over starts
+//     (saved sealed, page.go) and the cookie lasts: the user wants a
+//     bookmark in the browser of their choice. The browser gets the key once
+//     in an address (?t=...); the guard turns it into a cookie and sends the
+//     browser on to the bare address, so the key does not stay in the
+//     address bar. Page, API and events then carry the cookie by themselves. The cookie name holds the port: cookies do not
 //     tell ports apart, and two running copies must not overwrite each
 //     other's key.
 //
@@ -42,16 +43,31 @@ type webGuard struct {
 	port   int
 	key    string
 	cookie string
+	// stranger answers a browser that opens the page without the key.
+	stranger http.HandlerFunc
+}
+
+// cookieAge: browsers keep a cookie for 400 days at most. Every visit
+// starts it anew.
+const cookieAge = 400 * 24 * 60 * 60
+
+func newGuardKey() string {
+	b := make([]byte, guardKeyBytes)
+	rand.Read(b) // never fails, crypto/rand ends the program instead
+	return hex.EncodeToString(b)
+}
+
+func guardKeyOK(key string) bool {
+	b, err := hex.DecodeString(key)
+	return err == nil && len(b) == guardKeyBytes
 }
 
 // newWebGuard makes the guard for a server on port; name goes into the
 // cookie name (letters and digits only).
-func newWebGuard(name string, port int) (*webGuard, error) {
-	b := make([]byte, guardKeyBytes)
-	if _, err := rand.Read(b); err != nil {
-		return nil, fmt.Errorf("make the key for the web page: %w", err)
-	}
-	return &webGuard{port: port, key: hex.EncodeToString(b), cookie: fmt.Sprintf("%s_%d", name, port)}, nil
+func newWebGuard(name string, port int, key string) *webGuard {
+	return &webGuard{port: port, key: key, cookie: fmt.Sprintf("%s_%d", name, port), stranger: func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "Forbidden: open the page with the link the program shows.", http.StatusForbidden)
+	}}
 }
 
 // guardListenAddr is where the server listens: the loopback address only.
@@ -80,10 +96,7 @@ func (g *webGuard) wrap(next http.Handler) http.Handler {
 			return
 		}
 		if k := r.URL.Query().Get("t"); k != "" && g.keyOK(k) {
-			http.SetCookie(w, &http.Cookie{
-				Name: g.cookie, Value: g.key, Path: "/",
-				HttpOnly: true, SameSite: http.SameSiteStrictMode,
-			})
+			g.setCookie(w)
 			if r.Method == http.MethodGet && r.URL.Path == "/" {
 				http.Redirect(w, r, "/", http.StatusSeeOther)
 				return
@@ -92,10 +105,20 @@ func (g *webGuard) wrap(next http.Handler) http.Handler {
 			return
 		}
 		if c, err := r.Cookie(g.cookie); err == nil && g.keyOK(c.Value) {
+			if r.URL.Path == "/" {
+				g.setCookie(w)
+			}
 			next.ServeHTTP(w, r)
 			return
 		}
-		http.Error(w, "Forbidden: open the page with the link the program shows.", http.StatusForbidden)
+		g.stranger(w, r)
+	})
+}
+
+func (g *webGuard) setCookie(w http.ResponseWriter) {
+	http.SetCookie(w, &http.Cookie{
+		Name: g.cookie, Value: g.key, Path: "/", MaxAge: cookieAge,
+		HttpOnly: true, SameSite: http.SameSiteStrictMode,
 	})
 }
 
