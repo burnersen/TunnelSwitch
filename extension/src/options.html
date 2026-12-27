@@ -1,0 +1,33 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>TunnelSwitch</title>
+  <link rel="stylesheet" href="options.css">
+  <script src="options.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1><img src="icons/on-48.png" alt="" width="32" height="32"> TunnelSwitch</h1>
+    <p data-text="how"></p>
+    <div id="private" class="note" hidden>
+      <strong data-text="privateTitle"></strong>
+      <ol>
+        <li data-text="private1"></li>
+        <li data-text="private2"></li>
+        <li data-text="private3"></li>
+      </ol>
+      <p data-text="privateWhy"></p>
+    </div>
+    <div id="other" class="note" hidden data-text="other"></div>
+    <form id="form">
+      <label for="address" data-text="address"></label>
+      <input id="address" type="text" required autocomplete="off" spellcheck="false">
+      <p class="hint" data-text="addressHint"></p>
+      <button data-text="save"></button>
+      <span id="said" role="status"></span>
+    </form>
+    <p class="hint" data-text="noInternet"></p>
+  </main>
+</body>
+</html>

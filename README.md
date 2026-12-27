@@ -32,6 +32,7 @@ A small Windows program that opens an SSH tunnel to any server of yours and give
 
 - **Any server you reach with SSH**, several at once, each with a switch of its own.
 - **Any browser:** a window with its own logins on a click (Chrome, Edge, Firefox, Brave, Vivaldi and others), or type the address `127.0.0.1:1080` into the browser or program you like. SOCKS5 and HTTP, no password.
+- **Your normal Firefox:** a [small extension](extension/src) switches it to the server and back with one click. It can change the proxy setting and nothing else: no access to pages, no data.
 - **Everything else stays as it is:** only what uses the address goes through the tunnel.
 - **Nothing slips past it:** when the tunnel is off, the address refuses instead of going out directly.
 - **Remote Desktop without an open port:** the Remote Desktop, a web page or any other service of the server, on your PC only.
