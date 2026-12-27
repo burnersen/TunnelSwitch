@@ -148,8 +148,37 @@ func (t *tunnel) close() {
 	}
 }
 
+// reserve opens the address for the browser while the tunnel is off: it
+// refuses, so a program that has it entered says why it gets nothing.
+func (t *tunnel) reserve(srv server) error {
+	t.switching.Lock()
+	defer t.switching.Unlock()
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.cancel != nil { // on already
+		return nil
+	}
+	t.srv = srv
+	return t.listenProxyLocked()
+}
+
 // listenLocked opens the ports on this computer, only for this computer.
 func (t *tunnel) listenLocked() error {
+	if err := t.listenProxyLocked(); err != nil {
+		return err
+	}
+	for _, f := range t.srv.Forwards {
+		pf, err := newPortForward(f, t.dial)
+		if err != nil {
+			t.closeForwardsLocked()
+			return err
+		}
+		t.forwards = append(t.forwards, pf)
+	}
+	return nil
+}
+
+func (t *tunnel) listenProxyLocked() error {
 	want := fmt.Sprintf("127.0.0.1:%d", t.srv.ProxyPort)
 	if t.proxy != nil && t.proxy.ln.Addr().String() != want {
 		t.proxy.close()
@@ -161,14 +190,6 @@ func (t *tunnel) listenLocked() error {
 			return errPortTaken(err, t.srv.ProxyPort)
 		}
 		t.proxy = newProxy(ln, t.dial, t.tr, func() string { t.mu.Lock(); defer t.mu.Unlock(); return t.srv.Name })
-	}
-	for _, f := range t.srv.Forwards {
-		pf, err := newPortForward(f, t.dial)
-		if err != nil {
-			t.closeForwardsLocked()
-			return err
-		}
-		t.forwards = append(t.forwards, pf)
 	}
 	return nil
 }

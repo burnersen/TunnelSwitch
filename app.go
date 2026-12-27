@@ -476,6 +476,7 @@ func (a *app) editServer(id string, req editRequest) error {
 	if running {
 		return a.connect(id, false)
 	}
+	a.reserve(after)
 	a.onChange()
 	return nil
 }
@@ -503,15 +504,26 @@ func (a *app) removeServer(id string) error {
 	return nil
 }
 
-// startAll connects what is marked "connect at start".
+// startAll connects what is marked "connect at start". The addresses of the
+// others are there too, and refuse.
 func (a *app) startAll() {
 	for _, s := range a.store.get().Servers {
-		if s.ConnectOnStart {
-			if err := a.connect(s.ID, true); err != nil {
-				a.logger.Warn("connect at start", "server", s.ID, "err", err)
-				a.event(s.ID, stateError)
-			}
+		if !s.ConnectOnStart {
+			a.reserve(s)
+			continue
 		}
+		if err := a.connect(s.ID, true); err != nil {
+			a.logger.Warn("connect at start", "server", s.ID, "err", err)
+			a.event(s.ID, stateError)
+		}
+	}
+}
+
+// reserve opens the address of a server that is off. If that fails,
+// connecting says so to the user.
+func (a *app) reserve(s server) {
+	if err := a.tunnel(s.ID).reserve(s); err != nil {
+		a.logger.Warn("address not open yet", "server", s.ID, "err", err)
 	}
 }
 

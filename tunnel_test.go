@@ -89,18 +89,29 @@ func TestOffRefusesInsteadOfGoingDirect(t *testing.T) {
 	direct := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hits++ }))
 	defer direct.Close()
 	e := s.entry(a, nil)
+	refuses := func(when string, port int) {
+		t.Helper()
+		code, body, err := read(through(t, "http", port), direct.URL)
+		if err != nil || code != http.StatusServiceUnavailable || !strings.Contains(body, "is off") {
+			t.Errorf("%s: %d %q %v", when, code, body, err)
+		}
+		if _, _, err := read(through(t, "socks5", port), direct.URL); err == nil {
+			t.Errorf("%s: SOCKS answered", when)
+		}
+	}
+	a.startAll()
+	refuses("never connected", e.ProxyPort)
 	if err := a.connect(e.ID, false); err != nil {
 		t.Fatal(err)
 	}
 	waitState(t, a, e.ID, stateOn)
 	a.disconnect(e.ID)
-	code, body, err := read(through(t, "http", e.ProxyPort), direct.URL)
-	if err != nil || code != http.StatusServiceUnavailable || !strings.Contains(body, "is off") {
-		t.Errorf("%d %q %v", code, body, err)
+	refuses("switched off", e.ProxyPort)
+	port := freeTCPPort(t)
+	if err := a.editServer(e.ID, editRequest{Name: e.Name, Host: e.Host, Port: e.Port, ProxyPort: port}); err != nil {
+		t.Fatal(err)
 	}
-	if _, _, err := read(through(t, "socks5", e.ProxyPort), direct.URL); err == nil {
-		t.Error("SOCKS answered")
-	}
+	refuses("another port", port)
 	if hits != 0 {
 		t.Errorf("%d requests went the direct way", hits)
 	}
