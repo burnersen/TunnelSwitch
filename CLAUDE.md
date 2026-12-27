@@ -36,6 +36,8 @@ TUNNELSWITCH_HOME=/tmp/ts go run .   # under Linux: no icon, prints the address 
 
 The CI runs all of it, on Windows with Chrome, Edge and Firefox and `-smoketest` (icon, DPAPI, log). Release: write `.github/release-notes/1.2.3.md`, then push the tag `v1.2.3` or start "Release > Run workflow" (`07-build-and-release.md`); a version with a suffix becomes a pre-release.
 
+The security guard of the kit (`.github/workflows/guard.yml`, `.github/guard/guard.sh`) looks every day for a fixable flaw in Go or a module and then publishes a patch version by itself, with the checks of `GUARD_TEST`; on trouble it opens an issue and publishes nothing.
+
 ## Structure
 
 See the list in the head comment of `main.go`. What is not obvious:
@@ -55,7 +57,6 @@ See the list in the head comment of `main.go`. What is not obvious:
 
 ## Open
 
-- The security guard of the kit (`templates/shared/guard`) comes with the first release that is no preview: it publishes by itself and needs a latest release.
 - Idea of the user's thread, not decided: phones in the home network share the tunnel (then with a password).
 
 ## Before every commit
