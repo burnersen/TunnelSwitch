@@ -93,7 +93,9 @@ Only the login of your server (root, or a user with sudo), best in a password ma
 - **The tunnel user has no password.** TunnelSwitch makes a key, saves it encrypted and uses it by itself. You never see it.
 - **The exe deleted or replaced:** nothing is lost, the files are in the folders above.
 - **The files are gone, a new PC, Windows installed anew:** add the server again and sign in once as root or with sudo. It gets a new key.
-- **The old key on the server** goes by itself when you set the server up again on the same PC. After Windows was installed anew or from another PC it stays there; nobody can use it once the files on the old PC are gone. *Remove* with the tick for the tunnel user takes the key of this PC away, and the user too when no other key is left.
+- **Old access keys on the server:** TunnelSwitch recognises the ones it made. The lost one of the same PC goes by itself. If there are others, it names the computer and the date and asks before it changes anything: delete them, or keep them for a second PC. Keys you put in by hand are never touched.
+- **Several PCs** may use the tunnel, each with a key of its own, also at the same time. **Sign out other computers** at a server leaves only the PC you are at.
+- *Remove* with the tick for the tunnel user takes the key of this PC away, and the user too when no other key is left.
 
 ## When something does not work
 

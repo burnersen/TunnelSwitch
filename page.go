@@ -252,6 +252,10 @@ func action[Q any](mux *http.ServeMux, p *pageServer, name string, f func(contex
 func (p *pageServer) answer(w http.ResponseWriter, result any, err error) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
+	var others *othersError
+	if errors.As(err, &others) { // no failure: a question
+		result, err = map[string]any{"others": others.list}, nil
+	}
 	if err != nil {
 		p.app.logger.Warn("action failed", "err", err)
 		w.WriteHeader(http.StatusUnprocessableEntity)

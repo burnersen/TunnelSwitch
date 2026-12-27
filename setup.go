@@ -33,15 +33,28 @@ const (
 // setupScript makes the user and puts in the key @KEY@. It can run again:
 // a key with the same mark @MARK@ is replaced. So is one from this place
 // (@PLACE@) that is not in its list any more (@KEEP@): left behind by a
-// TunnelSwitch whose files are gone. Keys of other computers stay. The
-// folder belongs to root, so the user cannot give itself more rights.
+// TunnelSwitch whose files are gone. Other keys TunnelSwitch made (another
+// computer, an earlier Windows) are up to the user, @OTHERS@: "ask" names
+// them and changes nothing, "remove" takes them out and ends their
+// connections, "keep" leaves them. Keys somebody put in by hand always stay.
+// The folder belongs to root, so the user cannot give itself more rights.
 const setupScript = `set -eu
 PATH=/usr/sbin:/usr/bin:/sbin:/bin
 user=tunnelswitch
 home=/var/lib/tunnelswitch
+file=$home/.ssh/authorized_keys
 if [ "$(id -u)" != 0 ]; then echo "TS:notroot"; exit 1; fi
 if id "$user" >/dev/null 2>&1; then
   if [ "$(getent passwd "$user" | cut -d: -f6)" != "$home" ]; then echo "TS:foreign"; exit 1; fi
+  others=
+  if [ -f "$file" ]; then
+    others=$(grep -E " tunnelswitch-[0-9a-f]+( .*)?\$" "$file" | grep -vE " (@MARK@|@MARK@ .*|@PLACE@)\$" || true)
+  fi
+  if [ -n "$others" ] && [ "@OTHERS@" = ask ]; then
+    echo "$others" | sed "s/^.* tunnelswitch-/TS:other tunnelswitch-/"
+    echo "TS:ask"
+    exit 0
+  fi
 else
   shell=/usr/sbin/nologin
   [ -x "$shell" ] || shell=/bin/false
@@ -49,17 +62,19 @@ else
   usermod -p "*" "$user"
 fi
 mkdir -p "$home/.ssh"
-file=$home/.ssh/authorized_keys
 touch "$file"
+drop="@MARK@|@MARK@ .*|@PLACE@"
+if [ "@OTHERS@" = remove ]; then drop="tunnelswitch-[0-9a-f]+|tunnelswitch-[0-9a-f]+ .*"; fi
 {
-  grep -vE " (@MARK@|@MARK@ .*|@PLACE@)\$" "$file" || true
-  grep -E " (@KEEP@) @PLACE@\$" "$file" || true
-  echo "restrict,port-forwarding @KEY@ @MARK@ @PLACE@"
+  grep -vE " ($drop)\$" "$file" || true
+  grep -E " (@KEEP@) (.* )?@PLACE@\$" "$file" || true
+  echo "restrict,port-forwarding @KEY@ @MARK@ @LABEL@ @PLACE@"
 } >"$file.new"
 chown -R root:root "$home"
 chmod 755 "$home" "$home/.ssh"
 chmod 644 "$file.new"
 mv -f "$file.new" "$file"
+if [ "@OTHERS@" = remove ]; then pkill -u "$user" || true; fi
 if command -v restorecon >/dev/null 2>&1; then restorecon -R "$home" || true; fi
 conf=$(sshd -T -C "user=$user,host=x,addr=127.0.0.1" 2>/dev/null || sshd -T 2>/dev/null || true)
 echo "$conf" | grep -iE "^(allowusers|allowgroups|denyusers|denygroups|allowtcpforwarding|pubkeyauthentication|authorizedkeysfile) " | sed "s/^/TS:conf /" || true
@@ -97,23 +112,71 @@ var reScriptKey = regexp.MustCompile(`^[a-z0-9@.-]+ [A-Za-z0-9+/=]+$`)
 var reScriptID = regexp.MustCompile(`^[0-9a-f]+$`)
 
 // origin says where a key comes from: the place (computer, account and
-// folder of the settings) and the servers in the list there.
+// folder of the settings), a label people can read, and the servers in the
+// list there.
 type origin struct {
 	place string
+	label string
 	ids   []string
+}
+
+// What to do with the other keys TunnelSwitch made on this server.
+const (
+	othersAsk    = "ask"
+	othersRemove = "remove"
+	othersKeep   = "keep"
+)
+
+// othersError: there are some, and the user has to say what becomes of them.
+type othersError struct{ list []otherKey }
+
+type otherKey struct {
+	Computer string `json:"computer"` // "" for one of 0.1.0-beta.1
+	Date     string `json:"date"`     // 2026-12-27
+}
+
+func (e *othersError) Error() string {
+	return fmt.Sprintf("the server has %d other keys of TunnelSwitch", len(e.list))
+}
+
+var reLabel = regexp.MustCompile(`^on-([A-Za-z0-9-]*)-([0-9]{4}-[0-9]{2}-[0-9]{2})$`)
+
+func labelOf(host string, now time.Time) string {
+	host = regexp.MustCompile(`[^A-Za-z0-9-]+`).ReplaceAllString(host, "-")
+	return "on-" + host[:min(len(host), 32)] + now.Format("-2006-01-02")
+}
+
+func readOthers(out string) (list []otherKey) {
+	for _, line := range strings.Split(out, "\n") {
+		rest, found := strings.CutPrefix(line, "TS:other ")
+		if !found {
+			continue
+		}
+		var k otherKey
+		for _, word := range strings.Fields(rest) {
+			if m := reLabel.FindStringSubmatch(word); m != nil {
+				k = otherKey{m[1], m[2]}
+			}
+		}
+		list = append(list, k)
+	}
+	return list
 }
 
 func (a *app) origin() origin {
 	host, _ := os.Hostname() // ignore: without a name the rest still tells
 	sum := sha256.Sum256([]byte(strings.Join([]string{machineID(), host, a.paths.ConfigFile}, "\x00")))
-	o := origin{place: hex.EncodeToString(sum[:6])}
+	o := origin{place: hex.EncodeToString(sum[:6]), label: labelOf(host, time.Now())}
 	for _, s := range a.store.get().Servers {
 		o.ids = append(o.ids, s.ID)
 	}
 	return o
 }
 
-func fillSetup(publicKey, id string, from origin) (string, error) {
+func fillSetup(publicKey, id string, from origin, others string) (string, error) {
+	if others != othersAsk && others != othersRemove && others != othersKeep {
+		return "", fmt.Errorf("unknown answer %q", others)
+	}
 	keep := []string{"none"}
 	for _, other := range from.ids {
 		if !reScriptID.MatchString(other) {
@@ -123,10 +186,10 @@ func fillSetup(publicKey, id string, from origin) (string, error) {
 			keep = append(keep, markOf(other))
 		}
 	}
-	if !reScriptKey.MatchString(publicKey) || !reScriptID.MatchString(id) || !reScriptID.MatchString(from.place) {
+	if !reScriptKey.MatchString(publicKey) || !reScriptID.MatchString(id) || !reScriptID.MatchString(from.place) || !reLabel.MatchString(from.label) {
 		return "", errors.New("the key does not fit into the script")
 	}
-	return strings.NewReplacer("@KEY@", publicKey, "@MARK@", markOf(id), "@PLACE@", "from-"+from.place, "@KEEP@", strings.Join(keep, "|")).Replace(setupScript), nil
+	return strings.NewReplacer("@KEY@", publicKey, "@MARK@", markOf(id), "@PLACE@", "from-"+from.place, "@KEEP@", strings.Join(keep, "|"), "@LABEL@", from.label, "@OTHERS@", others).Replace(setupScript), nil
 }
 
 func fillRemove(id string) (string, error) {
@@ -165,6 +228,8 @@ func runAsRoot(ctx context.Context, client *ssh.Client, l login, script string) 
 		return "", userError(err, "The server already has another user called tunnelswitch", "TunnelSwitch does not touch it. Use an existing login instead.")
 	case strings.Contains(out, "TS:notroot"), err != nil && !strings.Contains(out, "TS:") && input != "" || err != nil && strings.Contains(command, "sudo -n"):
 		return "", userError(fmt.Errorf("%w: %s", errOr(err), firstLine(errOut)), "%s may not use sudo on the server, or the password is wrong", "Use root, or a user who may use sudo.", l.User)
+	case err == nil && strings.Contains(out, "TS:ask"):
+		return "", &othersError{readOthers(out)}
 	case err != nil || !strings.Contains(out, "TS:ok"):
 		return "", userError(fmt.Errorf("%w: %s", errOr(err), firstLine(errOut)), "Setting up the server failed: %s", "Nothing else on the server was changed. The log has the details.", firstLine(errOut))
 	}
@@ -212,8 +277,8 @@ func (b *limitedBuffer) Write(p []byte) (int, error) {
 var _ io.Writer = (*limitedBuffer)(nil)
 
 // setupTunnelUser makes the user and proves that its key works.
-func setupTunnelUser(ctx context.Context, s server, from origin, admin login, private []byte, public string) error {
-	script, err := fillSetup(public, s.ID, from)
+func setupTunnelUser(ctx context.Context, s server, from origin, others string, admin login, private []byte, public string) error {
+	script, err := fillSetup(public, s.ID, from, others)
 	if err != nil {
 		return err
 	}

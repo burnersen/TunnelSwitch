@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net"
 	"net/netip"
 	"os"
 	"regexp"
@@ -310,7 +311,8 @@ func errPortRange() error {
 	return userError(nil, "A port must be between 1 and 65535", "Correct the number.")
 }
 
-// freePort is the first port from start on that no entry uses.
+// freePort is the first port from start on that no entry and no other program
+// uses.
 func freePort(all []server, start int) int {
 	used := map[int]bool{}
 	for _, s := range all {
@@ -319,10 +321,21 @@ func freePort(all []server, start int) int {
 			used[f.Port] = true
 		}
 	}
-	for used[start] {
-		start++
+	for p := start; p <= 65535; p++ {
+		if !used[p] && portOpens(p) {
+			return p
+		}
 	}
 	return start
+}
+
+func portOpens(port int) bool {
+	l, err := net.Listen("tcp4", fmt.Sprintf("127.0.0.1:%d", port))
+	if err != nil {
+		return false
+	}
+	_ = l.Close() // ignore: only tried
+	return true
 }
 
 // splitTarget reads "127.0.0.1:3389", "[::1]:80" or "nas.local:5000".

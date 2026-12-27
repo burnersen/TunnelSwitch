@@ -15,6 +15,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/cookiejar"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -315,5 +316,15 @@ func TestPageStaysClosed(t *testing.T) {
 	}
 	if code, _ := c.post("settings", settingsRequest{Language: langEN, Browser: "calc"}, nil); code != 422 {
 		t.Errorf("an unknown browser: %d", code)
+	}
+}
+
+// Keys of other computers are a question for the page, not an error.
+func TestOthersReachThePage(t *testing.T) {
+	p, _ := openTestPage(t, testApp(t))
+	w := httptest.NewRecorder()
+	p.answer(w, nil, fmt.Errorf("add: %w", &othersError{readOthers("x\nTS:other tunnelswitch-00ff on-MY-PC-2026-12-27 from-aa\nTS:other tunnelswitch-11\nTS:ask\n")}))
+	if want := `{"others":[{"computer":"MY-PC","date":"2026-12-27"},{"computer":"","date":""}]}`; w.Code != 200 || strings.TrimSpace(w.Body.String()) != want {
+		t.Errorf("%d %s", w.Code, w.Body)
 	}
 }

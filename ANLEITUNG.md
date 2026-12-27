@@ -82,7 +82,9 @@ Nur die Anmeldung deines Servers (root oder ein Benutzer mit sudo), am besten in
 - **Der Tunnel-Benutzer hat kein Passwort.** TunnelSwitch erzeugt einen Schlüssel, speichert ihn verschlüsselt und benutzt ihn von selbst. Du siehst ihn nie.
 - **EXE gelöscht oder ersetzt:** Es geht nichts verloren, die Dateien liegen in den Ordnern oben.
 - **Dateien weg, neuer PC oder Windows neu installiert:** Füge den Server wieder hinzu und melde dich einmal als root oder mit sudo an. Er bekommt einen neuen Schlüssel.
-- **Der alte Schlüssel auf dem Server** verschwindet von selbst, wenn du den Server auf demselben PC neu einrichtest. Nach einer neuen Windows-Installation oder von einem anderen PC aus bleibt er liegen. Benutzen kann ihn keiner, wenn die Dateien auf dem alten PC weg sind. *Entfernen* mit dem Haken für den Tunnel-Benutzer löscht den Schlüssel dieses PCs, und den Benutzer gleich mit, wenn kein anderer Schlüssel mehr da ist.
+- **Alte Zugänge auf dem Server:** TunnelSwitch erkennt die, die es selbst angelegt hat. Der verlorene vom selben PC verschwindet von selbst. Gibt es noch andere, nennt es dir PC und Datum und fragt, bevor es etwas ändert: löschen, oder für einen zweiten PC behalten. Schlüssel, die du von Hand eingetragen hast, bleiben immer.
+- **Mehrere PCs** können den Tunnel benutzen, jeder mit eigenem Zugang, auch gleichzeitig. **Andere PCs abmelden** beim Server lässt nur den PC übrig, an dem du gerade sitzt.
+- *Entfernen* mit dem Haken für den Tunnel-Benutzer löscht den Zugang dieses PCs, und den Benutzer gleich mit, wenn kein anderer mehr da ist.
 
 ## Wenn etwas nicht klappt
 

@@ -7,6 +7,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -297,6 +298,7 @@ type loginRequest struct {
 	Way      string     `json:"way"`
 	Login    typedLogin `json:"login"`
 	Remember bool       `json:"remember"` // save the password
+	Others   string     `json:"others"`   // othersRemove, othersKeep; "" asks
 }
 
 // addServer makes a new entry. Nothing is saved unless the server took the
@@ -395,12 +397,12 @@ func (a *app) giveLogin(ctx context.Context, s *server, req loginRequest) (scrip
 		if err != nil {
 			return "", err
 		}
-		if err := setupTunnelUser(ctx, *s, a.origin(), admin, private, public); err != nil {
+		if err := setupTunnelUser(ctx, *s, a.origin(), cmp.Or(req.Others, othersAsk), admin, private, public); err != nil {
 			return "", err
 		}
 		s.AdminUser = admin.User
 	case wayPaste:
-		filled, err := fillSetup(public, s.ID, a.origin())
+		filled, err := fillSetup(public, s.ID, a.origin(), othersKeep) // pasted, so nobody can be asked
 		if err != nil {
 			return "", err
 		}
