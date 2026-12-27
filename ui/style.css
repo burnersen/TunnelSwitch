@@ -221,6 +221,12 @@ textarea { resize: vertical; min-height: 90px; }
 a.primary { text-decoration: none; }
 .buttons { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .buttons select { width: auto; }
+
+/* a new version */
+.update { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; justify-content: space-between; margin-bottom: 14px; padding: 12px 16px; background: var(--navy-soft); border: 1px solid color-mix(in srgb, var(--navy) 35%, var(--border)); border-radius: var(--radius); }
+.update[hidden] { display: none; }
+.update p { margin: 0; }
+.update .msg { font-weight: 600; }
 .service { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--border); flex-wrap: wrap; }
 .service-name { flex: 1; min-width: 160px; }
 .foot { display: flex; gap: 4px 12px; flex-wrap: wrap; border-top: 1px solid var(--border); margin-top: 16px; padding-top: 10px; }

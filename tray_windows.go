@@ -8,6 +8,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -23,9 +24,11 @@ import (
 // trayOptions comes from run.
 type trayOptions struct {
 	app      *app
-	smoke    bool  // end by itself after smokeDuration (CI)
-	openPage bool  // show the page right away
-	warning  error // from reading the list, for a notification
+	smoke    bool     // end by itself after smokeDuration (CI)
+	openPage bool     // show the page right away
+	warning  error    // from reading the list, for a notification
+	connect  []string // on before an update
+	updated  bool
 }
 
 const (
@@ -116,7 +119,16 @@ func runTray(opts trayOptions) error {
 	if opts.openPage {
 		go t.firstPage()
 	}
-	go t.app.startAll()
+	go t.app.startAll(opts.connect)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	if !t.smoke {
+		go page.updates.watch(ctx)
+	}
+	if opts.updated {
+		t.notify(appName, sprintf(t.app.tr().T("Version %s is running."), version), false)
+	}
 
 	procSetTimer.Call(t.hwnd, timerWatch, watchEvery, 0)
 	if t.smoke {
@@ -469,7 +481,7 @@ func (t *tray) openPage() {
 }
 
 func (t *tray) copyPage() {
-	t.copy(t.page.guard.url(), t.app.tr().T("Paste it into the address bar of the browser you like and make a bookmark there."))
+	t.copy(t.page.copyAddress(), t.app.tr().T("Paste it into the address bar of the browser you like and make a bookmark there."))
 }
 
 // firstPage is the page at the start. No browser opens before the user

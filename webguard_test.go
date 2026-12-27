@@ -5,6 +5,7 @@
 package main
 
 import (
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -13,7 +14,7 @@ import (
 
 func guardedMux(t *testing.T) (*webGuard, http.Handler) {
 	t.Helper()
-	g := newWebGuard("tunnelswitch", 8765, newGuardKey())
+	g := newWebGuard("tunnelswitch", 8765, newGuardKey(), slog.New(slog.DiscardHandler))
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("page")) })                        // ignore: test handler
 	mux.HandleFunc("/api/delete", requireJSON(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("done")) })) // ignore: test handler
@@ -89,5 +90,42 @@ func TestChangingRequestsNeedPOSTWithJSON(t *testing.T) {
 	}
 	if w := call(h, "POST", "/api/delete", "127.0.0.1:8765", c, "application/json; charset=utf-8"); w.Code != http.StatusOK {
 		t.Errorf("JSON: %d", w.Code)
+	}
+}
+
+// What a foreign page may do: link to the page. It carries no cookie of ours
+// any more that would keep it out, so where a request comes from decides.
+func TestGuardTakesNothingFromOtherPages(t *testing.T) {
+	g, h := guardedMux(t)
+	key := &http.Cookie{Name: g.cookie, Value: g.key}
+	for _, c := range []struct {
+		name, method, path string
+		header             map[string]string
+		want               int
+	}{
+		{"address bar", "GET", "/", map[string]string{"Sec-Fetch-Site": "none"}, 200},
+		{"the page itself", "POST", "/api/delete", map[string]string{"Sec-Fetch-Site": "same-origin", "Origin": "http://127.0.0.1:8765"}, 200},
+		{"no browser", "POST", "/api/delete", nil, 200},
+		{"a link elsewhere", "GET", "/", map[string]string{"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document"}, 200},
+		{"a link to an action", "GET", "/api/delete", map[string]string{"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document"}, 403},
+		{"a frame", "GET", "/", map[string]string{"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "iframe"}, 403},
+		{"a script elsewhere", "GET", "/", map[string]string{"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "no-cors", "Sec-Fetch-Dest": "script"}, 403},
+		{"a form elsewhere", "POST", "/", map[string]string{"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document"}, 403},
+		{"another program's page here", "POST", "/api/delete", map[string]string{"Sec-Fetch-Site": "same-site", "Origin": "http://127.0.0.1:9000"}, 403},
+		{"an old browser, elsewhere", "POST", "/api/delete", map[string]string{"Origin": "https://evil.example"}, 403},
+		{"an old browser, a page without a name", "POST", "/api/delete", map[string]string{"Origin": "null"}, 403},
+	} {
+		r := httptest.NewRequest(c.method, c.path, strings.NewReader("{}"))
+		r.Host = "127.0.0.1:8765"
+		r.AddCookie(key)
+		r.Header.Set("Content-Type", "application/json")
+		for k, v := range c.header {
+			r.Header.Set(k, v)
+		}
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != c.want {
+			t.Errorf("%s: %d, want %d", c.name, w.Code, c.want)
+		}
 	}
 }

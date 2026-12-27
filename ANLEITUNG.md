@@ -33,9 +33,9 @@ Gut zu wissen: Downloads durch den Tunnel gehen erst zum Server und dann über d
 - **Der Schalter** verbindet und trennt. Dieselben Server stehen im Menü des Symbols (Rechtsklick). Der Punkt am Symbol zeigt, wie es steht: grün verbunden, orange verbindet, rot da musst du ran.
 - **Browser durch den Tunnel öffnen** öffnet ein Fenster mit eigenem Profil, eins pro Server und Browser. Logins und Cookies bleiben dort, dein normaler Browser bleibt, wie er ist. Erweiterungen musst du dort einmal installieren.
 - **Adresse für den Browser:** Du kannst sie in jeden Browser oder jedes Programm selbst eintragen, **Adresse eintragen** zeigt wie. Der Port bleibt gleich, einmal reicht also. Ist der Tunnel aus, antwortet die Adresse mit einer Seite, die das sagt. Es geht nichts auf direktem Weg raus.
-- **Dein normaler Firefox per Klick:** Lade `TunnelSwitch-firefox.xpi` aus der [neuesten Version](https://github.com/burnersen/TunnelSwitch/releases), zieh die Datei in ein Firefox-Fenster und bestätige. Erlaube dabei private Fenster, sonst lässt Firefox das Umstellen nicht zu. Ein Klick auf das Symbol schickt Firefox über den Server (grüner Punkt), der nächste stellt es zurück. In Firefox selbst bleibt „Kein Proxy“ stehen, und andere Proxy-Erweiterungen müssen aus sein. Hat dein Server eine andere Adresse als `127.0.0.1:1080`: Rechtsklick auf das Symbol > Erweiterung verwalten > Einstellungen.
+- **Dein normaler Firefox per Klick:** Lade `TunnelSwitch-firefox.xpi` aus der [neuesten Version](https://github.com/burnersen/TunnelSwitch/releases/latest), zieh die Datei in ein Firefox-Fenster und bestätige. Erlaube dabei private Fenster, sonst lässt Firefox das Umstellen nicht zu. Ein Klick auf das Symbol schickt Firefox über den Server (grüner Punkt), der nächste stellt es zurück. In Firefox selbst bleibt „Kein Proxy“ stehen, und andere Proxy-Erweiterungen müssen aus sein. Hat dein Server eine andere Adresse als `127.0.0.1:1080`: Rechtsklick auf das Symbol > Erweiterung verwalten > Einstellungen.
 - **Das Menü am Symbol** (Rechtsklick) reicht für jeden Tag, ganz ohne die Seite: Server ein- und ausschalten, die Adresse für den Browser kopieren, die Adresse der Seite mit den Schaltern kopieren.
-- **Die Seite mit den Schaltern im Browser deiner Wahl:** Beim ersten Start fragt TunnelSwitch, ob es den Standardbrowser nehmen darf. Bei Nein wird die Adresse kopiert: Füge sie in deinen Browser ein und setz ein Lesezeichen, `http://127.0.0.1:8791/`. Das Lesezeichen gilt weiter, auch nach einem Neustart und einem Update. Jeder andere Browser braucht die kopierte Adresse auch einmal. Die Seite ist da, solange TunnelSwitch läuft.
+- **Die Seite mit den Schaltern im Browser deiner Wahl:** Beim ersten Start fragt TunnelSwitch, ob es den Standardbrowser nehmen darf. Bei Nein wird die Adresse kopiert: Füge sie in deinen Browser ein und setz ein Lesezeichen, `http://127.0.0.1:8791/`. Das Lesezeichen gilt weiter, auch nach einem Neustart und einem Update. Es geht in jedem Browser auf diesem PC. Die Seite ist da, solange TunnelSwitch läuft.
 - **Webseiten sehen jetzt** zeigt die IP des Servers, wie das Internet sie sieht.
 - **Dienst hinzufügen:** Remotedesktop, eine Webseite oder ein anderer Port des Servers auf diesem Computer. `127.0.0.1:3389` als Ziel ist der Remotedesktop des Servers selbst, `192.168.1.20:80` wäre ein anderes Gerät in seinem Netz.
 - **Terminal** öffnet ein Konsolenfenster mit SSH auf dem Server, mit der Anmeldung, die du benutzt hast. Nach dem Passwort fragt es selbst.
@@ -53,6 +53,8 @@ Bricht die Verbindung ab, versucht es TunnelSwitch nach 1, 2, 5, 10 und 30 Sekun
 | Diese Seite beim Start von TunnelSwitch öffnen | an | aus: TunnelSwitch startet still, nur das Symbol erscheint |
 | Melden, wenn ein Tunnel verbunden ist oder abbricht | an | die Meldungen des Symbols |
 | Zeigen, welche Adresse Webseiten sehen | an | fragt durch den Tunnel checkip.amazonaws.com oder api.ipify.org |
+| Einmal am Tag nach einer neuen Version sehen | an | fragt GitHub nach der Nummer der neuesten Version, sonst wird nichts gesendet |
+| Neue Versionen von selbst installieren | aus | nur solange kein Tunnel an ist und die Seite zu ist, sonst kommt der Hinweis |
 
 Pro Server unter **Bearbeiten**: Name, SSH-Port, Port der Adresse für den Browser, Dienste, und ob er beim Start von TunnelSwitch verbindet.
 
@@ -66,15 +68,17 @@ Pro Server unter **Bearbeiten**: Name, SSH-Port, Port der Adresse für den Brows
 
 **Portabel:** Mit einer leeren Datei `portable.txt` neben der EXE bleibt alles in diesem Ordner. Gespeicherte Anmeldungen lassen sich trotzdem nur mit demselben Windows-Konto öffnen.
 
-**Update:** TunnelSwitch beenden (Rechtsklick aufs Symbol), EXE ersetzen, wieder starten. **Deinstallieren:** die Server in der Liste entfernen (samt Tunnel-Benutzer), *Mit Windows starten* ausschalten, beenden, die EXE und die Ordner oben löschen.
+**Update:** Gibt es eine neue Version, steht das auf der Seite: **Jetzt aktualisieren** lädt sie, vergleicht ihre Prüfsumme mit der Liste der Version, probiert, ob sie startet, legt sie an ihren Platz und startet sie. Eingeschaltete Tunnel sind ein paar Sekunden weg und kommen dann wieder. Die vorherige Version bleibt als `TunnelSwitch.exe.bak` daneben, mit **Vorherige Version zurückholen** in den Einstellungen kommst du zu ihr zurück (das Installieren von selbst geht dabei aus). Von Hand: TunnelSwitch beenden (Rechtsklick aufs Symbol), EXE ersetzen, wieder starten. Die Firefox-Erweiterung bleibt, wie sie ist.
+
+**Deinstallieren:** die Server in der Liste entfernen (samt Tunnel-Benutzer), *Mit Windows starten* ausschalten, beenden, die EXE und die Ordner oben löschen.
 
 ## Wie es geschützt ist
 
 - Der Schlüssel des Servers wird geprüft, bevor ein Passwort rausgeht.
 - Gespeicherte Passwörter und Schlüssel versiegelt Windows (DPAPI) für dein Konto. Die Seite bekommt sie nie zurück.
 - Die Adresse für den Browser und die Dienste hören nur auf `127.0.0.1`: Andere Geräte kommen nicht dran. Jedes Programm auf deinem PC schon, so ist das bei einem Proxy ohne Passwort.
-- Die Seite von TunnelSwitch geht nur in Browsern auf, die ihre Adresse einmal vom Programm bekommen haben. Andere Webseiten kommen nicht dran. Gib die kopierte Adresse nicht weiter: Wer an deinem PC sitzt, könnte damit schalten.
-- Keine Telemetrie, keine Update-Abfrage, kein Konto.
+- Die Seite von TunnelSwitch geht nur für dein Windows-Konto auf: TunnelSwitch fragt Windows, wessen Programm da anklopft. Andere Konten auf dem PC, andere Geräte und andere Webseiten werden abgewiesen.
+- Keine Telemetrie, kein Konto. Einmal am Tag fragt es GitHub nach der Nummer der neuesten Version, das kannst du ausschalten.
 
 ## Passwörter und Schlüssel: was du aufheben musst
 

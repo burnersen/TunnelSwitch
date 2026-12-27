@@ -54,6 +54,11 @@ jobs:
       - name: go test
         run: go test -race -count=1 ./...
 
+      - name: update of a running program
+        env:
+          TUNNELSWITCH_TEST_UPDATE: '1'
+        run: go test -count=1 -run TestRealUpdate -v .
+
       # Makes users and changes the SSH server of the runner, so it needs
       # root and runs nowhere by itself.
       - name: setup of a real SSH server
@@ -132,6 +137,12 @@ jobs:
           if ((Start-App @('-smoketest')) -ne 0) { Write-Host "::error::smoke test with a damaged list failed"; exit 1 }
           if (-not (Get-ChildItem $env:TUNNELSWITCH_HOME -Filter '*.broken-*')) { Write-Host "::error::the damaged list was not kept"; exit 1 }
           exit 0
+      # An old version finds a new one, puts it in place and starts it; the
+      # tunnel comes back. Then the old one again.
+      - name: update of a running program
+        env:
+          TUNNELSWITCH_TEST_UPDATE: '1'
+        run: go test -count=1 -run TestRealUpdate -v .
       # What a user sees first: the question where the page should open. No
       # means: nothing opens, the address is in the clipboard and works.
       - name: first start, page in a browser of one's own
@@ -146,8 +157,8 @@ jobs:
             Start-Sleep -Milliseconds 500
             $shell.SendKeys('{RIGHT}{ENTER}')
             foreach ($i in 1..50) { $link = Get-Clipboard -Raw; if ($link -like 'http*') { break }; Start-Sleep -Milliseconds 200 }
-            if ($link -notmatch '^http://127\.0\.0\.1:8791/\?t=[0-9a-f]{64}$') { Write-Host "::error::the clipboard holds '$link'"; exit 1 }
-            $answer = Invoke-WebRequest -Uri $link -SessionVariable browser
+            if ($link -notmatch '^http://127\.0\.0\.1:8791/$') { Write-Host "::error::the clipboard holds '$link'"; exit 1 }
+            $answer = Invoke-WebRequest -Uri $link
             if ($answer.Content -notmatch 'app\.js') { Write-Host "::error::the copied address does not open the page"; exit 1 }
           } finally { Stop-Process -Id $p.Id -Force; Get-Content (Join-Path $env:TUNNELSWITCH_HOME 'logs\tunnelswitch.log') | Write-Host }
           $saved = Get-Content (Join-Path $env:TUNNELSWITCH_HOME 'TunnelSwitch.json') -Raw | ConvertFrom-Json
@@ -156,8 +167,24 @@ jobs:
           $p = Start-Process -FilePath .\TunnelSwitch.exe -PassThru
           try {
             Start-Sleep -Seconds 3
-            $answer = Invoke-WebRequest -Uri 'http://127.0.0.1:8791/' -WebSession $browser
+            $answer = Invoke-WebRequest -Uri 'http://127.0.0.1:8791/'
             if ($answer.Content -notmatch 'app\.js') { Write-Host "::error::the bookmark does not work after a restart"; exit 1 }
+            $p.Refresh()
+            # Another user of this computer and other web pages stay out.
+            $page = 'http://127.0.0.1:8791/api/state'
+            $code = curl.exe -s -o NUL -w '%{http_code}' $page
+            if ($code -ne '200') { Write-Host "::error::the own user gets $code"; exit 1 }
+            $code = curl.exe -s -o NUL -w '%{http_code}' -H 'Origin: https://example.org' $page
+            if ($code -ne '403') { Write-Host "::error::another web page gets $code"; exit 1 }
+            $pass = ConvertTo-SecureString "Aa1!$([guid]::NewGuid())" -AsPlainText -Force
+            New-LocalUser -Name other -Password $pass | Out-Null
+            $curl = (Get-Command curl.exe).Source
+            $body = Join-Path $env:PUBLIC 'other.txt'
+            $o = Start-Process -FilePath $curl -ArgumentList '-s','-o',$body,'-w','%{http_code}',$page -Credential ([pscredential]::new("$env:COMPUTERNAME\other", $pass)) `
+              -WorkingDirectory $env:PUBLIC -LoadUserProfile -PassThru -Wait -RedirectStandardOutput code.txt
+            $code = Get-Content code.txt -Raw
+            Write-Host "the other user: curl ended with $($o.ExitCode), HTTP $code"
+            if ($code -ne '403') { Write-Host "::error::another user gets '$code'"; exit 1 }
             $p.Refresh()
             if ($p.MainWindowHandle -ne 0) { Write-Host "::error::asked again"; exit 1 }
           } finally { Stop-Process -Id $p.Id -Force }

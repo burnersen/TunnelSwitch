@@ -92,9 +92,12 @@ type settings struct {
 	OpenPage bool   `json:"openPage"` // show the page at a start by hand
 	// PageBrowser opens the page: "" not asked yet, pageStandard, pageOwn
 	// (the user opens it, with a bookmark) or the ID of a browser.
-	PageBrowser string   `json:"pageBrowser"`
-	PageKey     string   `json:"pageKey"` // sealed; the same for ever, or a bookmark would end
-	Servers     []server `json:"servers"`
+	PageBrowser string `json:"pageBrowser"`
+	PageKey     string `json:"pageKey"` // sealed; the same for ever, or a bookmark would end
+	// LookForUpdates once a day; AutoUpdate installs by itself.
+	LookForUpdates bool     `json:"lookForUpdates"`
+	AutoUpdate     bool     `json:"autoUpdate"`
+	Servers        []server `json:"servers"`
 }
 
 const (
@@ -108,7 +111,7 @@ func validPageBrowser(id string) bool {
 }
 
 func defaultSettings() settings {
-	return settings{Version: storeVersion, Language: langAuto, CheckIP: true, Notify: true, OpenPage: true, Servers: []server{}}
+	return settings{Version: storeVersion, Language: langAuto, CheckIP: true, Notify: true, OpenPage: true, LookForUpdates: true, Servers: []server{}}
 }
 
 // store guards the settings. Everything outside works with copies.
